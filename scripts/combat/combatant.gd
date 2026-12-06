@@ -62,12 +62,14 @@ func heal(amount: int) -> void:
 	hp_changed.emit(hp, max_hp)
 
 
-func take_damage(amount: int, is_special: bool = false) -> int:
+func take_damage(amount: int, is_special: bool = false, source: Node = null) -> int:
 	if is_dead or amount <= 0:
 		return 0
 	hp = maxi(0, hp - amount)
 	damaged.emit(amount, is_special)
 	hp_changed.emit(hp, max_hp)
+	if not is_special and source != null and has_method("apply_thorns"):
+		call("apply_thorns", source, amount)
 	if hp <= 0:
 		is_dead = true
 		died.emit()

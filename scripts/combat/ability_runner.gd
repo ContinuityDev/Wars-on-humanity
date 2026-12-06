@@ -1,10 +1,9 @@
 class_name AbilityRunner
 extends RefCounted
-## Maps special.ability_id → gameplay effect against a Combatant target.
+## Maps special.ability_id → gameplay effect. Combat reads EffectiveStats.
 
 
-static func execute(attacker: Node, target: Combatant, stats: UnitStats) -> Dictionary:
-	## Returns {ok, damage, healed, notes, is_special}.
+static func execute(attacker: Node, target: Combatant, eff: EffectiveStats) -> Dictionary:
 	var result := {
 		"ok": false,
 		"damage": 0,
@@ -12,7 +11,7 @@ static func execute(attacker: Node, target: Combatant, stats: UnitStats) -> Dict
 		"notes": "",
 		"is_special": true,
 	}
-	if stats == null or stats.special == null or target == null:
+	if eff == null or eff.special == null or target == null:
 		result.notes = "missing stats/target"
 		return result
 	if attacker.has_method("is_stunned") and attacker.is_stunned():
@@ -22,44 +21,62 @@ static func execute(attacker: Node, target: Combatant, stats: UnitStats) -> Dict
 		result.notes = "target dead"
 		return result
 
-	var ability: SpecialAbility = stats.special
+	var ability: SpecialAbility = eff.special
 	var params: Dictionary = ability.params
 	match ability.ability_id:
 		"cleave":
-			result = _cleave(attacker, target, stats, ability, params)
+			result = _cleave(attacker, target, eff, ability, params)
 		"soul_siphon":
-			result = _soul_siphon(attacker, target, stats, ability, params)
+			result = _soul_siphon(attacker, target, eff, ability, params)
 		"piercing_bolt":
-			result = _piercing_bolt(attacker, target, stats, ability, params)
+			result = _piercing_bolt(attacker, target, eff, ability, params)
 		"parry_riposte":
-			result = _parry_riposte(attacker, target, stats, ability, params)
+			result = _parry_riposte(attacker, target, eff, ability, params)
 		_:
 			result.notes = "unknown ability_id: %s" % ability.ability_id
 	return result
 
 
-static func basic_attack(attacker: Node, target: Combatant, stats: UnitStats) -> Dictionary:
+static func basic_attack(attacker: Node, target: Combatant, eff: EffectiveStats) -> Dictionary:
 	var result := {"ok": false, "damage": 0, "healed": 0, "notes": "", "is_special": false}
-	if stats == null or target == null or target.is_dead:
+	if eff == null or target == null or target.is_dead:
 		result.notes = "invalid"
 		return result
 	if attacker.has_method("is_stunned") and attacker.is_stunned():
 		result.notes = "stunned"
 		return result
-	var dmg := DamageFormula.physical_damage(stats.attack, target.get_defence())
-	target.take_damage(dmg, false)
+
+	var mult := 1.0
+	var notes := "basic hit"
+	# First-hit bonus passive
+	if attacker.has_method("consume_first_hit_bonus"):
+		var bonus := float(attacker.call("consume_first_hit_bonus"))
+		if bonus > 0.0:
+			mult += bonus
+			notes = "first-hit basic"
+
+	var dmg := DamageFormula.physical_damage(eff.attack, target.get_defence(), mult)
+	target.take_damage(dmg, false, attacker)
 	result.ok = true
 	result.damage = dmg
-	result.notes = "basic hit"
+	result.notes = notes
+
+	# Lifesteal on basic attacks
+	var leech: float = float(_passive_param(eff, "lifesteal_basic", "ratio", 0.0))
+	if leech > 0.0 and attacker.has_method("heal"):
+		var healed: int = int(round(float(dmg) * leech))
+		if healed > 0:
+			attacker.heal(healed)
+			result.healed = healed
+			result.notes += " +%d HP" % healed
 	return result
 
 
-static func _cleave(attacker: Node, target: Combatant, stats: UnitStats, ability: SpecialAbility, params: Dictionary) -> Dictionary:
-	# Physical cleave: boosted axe smash + brief stun.
+static func _cleave(attacker: Node, target: Combatant, eff: EffectiveStats, _ability: SpecialAbility, params: Dictionary) -> Dictionary:
 	var mult := float(params.get("damage_mult", 1.4))
 	var stun := float(params.get("stun_duration", 1.25))
-	var dmg := DamageFormula.physical_damage(stats.attack, target.get_defence(), mult)
-	target.take_damage(dmg, false)
+	var dmg := DamageFormula.physical_damage(eff.attack, target.get_defence(), mult)
+	target.take_damage(dmg, false, attacker)
 	target.apply_stun(stun)
 	return {
 		"ok": true,
@@ -70,11 +87,10 @@ static func _cleave(attacker: Node, target: Combatant, stats: UnitStats, ability
 	}
 
 
-static func _soul_siphon(attacker: Node, target: Combatant, _stats: UnitStats, ability: SpecialAbility, params: Dictionary) -> Dictionary:
-	# Magic/special scythe drain: damage vs special defence, heal attacker.
+static func _soul_siphon(attacker: Node, target: Combatant, _eff: EffectiveStats, ability: SpecialAbility, params: Dictionary) -> Dictionary:
 	var heal_ratio := float(params.get("heal_ratio", 0.5))
 	var dmg := DamageFormula.special_damage(ability.power, target.get_special_defence())
-	target.take_damage(dmg, true)
+	target.take_damage(dmg, true, attacker)
 	var healed := int(round(dmg * heal_ratio))
 	if attacker.has_method("heal"):
 		attacker.heal(healed)
@@ -87,11 +103,10 @@ static func _soul_siphon(attacker: Node, target: Combatant, _stats: UnitStats, a
 	}
 
 
-static func _piercing_bolt(attacker: Node, target: Combatant, _stats: UnitStats, ability: SpecialAbility, params: Dictionary) -> Dictionary:
-	# Ranged special that ignores a chunk of special defence.
+static func _piercing_bolt(attacker: Node, target: Combatant, _eff: EffectiveStats, ability: SpecialAbility, params: Dictionary) -> Dictionary:
 	var pierce := float(params.get("pierce", 0.5))
 	var dmg := DamageFormula.special_damage(ability.power, target.get_special_defence(), 1.0, pierce)
-	target.take_damage(dmg, true)
+	target.take_damage(dmg, true, attacker)
 	return {
 		"ok": true,
 		"damage": dmg,
@@ -101,15 +116,14 @@ static func _piercing_bolt(attacker: Node, target: Combatant, _stats: UnitStats,
 	}
 
 
-static func _parry_riposte(attacker: Node, target: Combatant, stats: UnitStats, ability: SpecialAbility, params: Dictionary) -> Dictionary:
-	# Gain defence buff, then riposte with a physical strike.
+static func _parry_riposte(attacker: Node, target: Combatant, eff: EffectiveStats, _ability: SpecialAbility, params: Dictionary) -> Dictionary:
 	var def_bonus := int(params.get("defence_bonus", 12))
 	var buff_time := float(params.get("buff_duration", 2.5))
 	var riposte_mult := float(params.get("riposte_mult", 1.25))
 	if attacker.has_method("apply_defence_bonus"):
 		attacker.apply_defence_bonus(def_bonus, buff_time)
-	var dmg := DamageFormula.physical_damage(stats.attack, target.get_defence(), riposte_mult)
-	target.take_damage(dmg, false)
+	var dmg := DamageFormula.physical_damage(eff.attack, target.get_defence(), riposte_mult)
+	target.take_damage(dmg, false, attacker)
 	return {
 		"ok": true,
 		"damage": dmg,
@@ -117,3 +131,10 @@ static func _parry_riposte(attacker: Node, target: Combatant, stats: UnitStats, 
 		"notes": "Parry (+%d DEF) + Riposte" % def_bonus,
 		"is_special": false,
 	}
+
+
+static func _passive_param(eff: EffectiveStats, passive_id: String, key: String, default_value: Variant) -> Variant:
+	for item in eff.passives:
+		if item.passive_id == passive_id:
+			return item.passive_params.get(key, default_value)
+	return default_value

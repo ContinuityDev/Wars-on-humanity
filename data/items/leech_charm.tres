@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/icons/leech_charm.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+item_id = "leech_charm"
+display_name = "Leech Charm"
+description = "Passive: lifesteal — heal for 20% of basic-attack damage."
+icon = ExtResource("2")
+slot = 2
+flat_attack = 2
+passive_id = "lifesteal_basic"
+passive_params = {
+"ratio": 0.2
+}

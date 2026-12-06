@@ -1,14 +1,21 @@
 class_name UnitStats
 extends Resource
 ## Editable per-unit combat sheet. Create one .tres under data/units/.
+##
+## Speed is the Miragine-style lane move stat (px/s). Attack cooldown stays
+## separate so tanks can walk slowly without forcing a sluggish swing rate.
 
 @export var unit_id: String = ""
 @export var display_name: String = "Unit"
 
 @export_group("Vitals")
 @export var max_hp: int = 100
-@export var move_speed: float = 120.0
+## Lane movement speed in pixels per second (Miragine-style Speed).
+@export var speed: float = 120.0
+## Seconds between basic attacks. Independent of Speed.
 @export var attack_cooldown: float = 1.0
+## Deploy cost (gold/mana) to spawn this unit.
+@export var cost: int = 100
 
 @export_group("Offense / Defence")
 @export var attack: int = 15
@@ -21,3 +28,23 @@ extends Resource
 
 @export_group("Special")
 @export var special: SpecialAbility
+
+
+## Suggested deploy cost from base stats (before role tuning).
+## cost ≈ round_to_5( HP/15 + ATK*2 + DEF*1.5 + SDEF + Speed/30 + range_term )
+## range_term = range_px/40 if ranged else range_px/100
+## Then apply role multipliers in data (tank ≈ ×1.2, ranged ≈ ×1.2, glass ≈ ×0.95).
+static func suggest_cost(s: UnitStats) -> int:
+	if s == null:
+		return 100
+	var range_term := (s.range_px / 40.0) if s.is_ranged else (s.range_px / 100.0)
+	var score := (
+		float(s.max_hp) / 15.0
+		+ float(s.attack) * 2.0
+		+ float(s.defence) * 1.5
+		+ float(s.special_defence)
+		+ s.speed / 30.0
+		+ range_term
+	)
+	var raw := int(round(score / 5.0) * 5)
+	return clampi(raw, 40, 200)

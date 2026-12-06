@@ -47,19 +47,19 @@ position = Vector2(0, 390)
 
 [node name="DwarfAxe" parent="Characters" instance=ExtResource("2")]
 position = Vector2(150, 0)
-scale = Vector2(0.72, 0.72)
+scale = Vector2(0.68, 0.68)
 
 [node name="SkeletonScythe" parent="Characters" instance=ExtResource("3")]
-position = Vector2(390, 0)
-scale = Vector2(0.72, 0.72)
+position = Vector2(380, 0)
+scale = Vector2(0.68, 0.68)
 
 [node name="CrossbowArcher" parent="Characters" instance=ExtResource("4")]
-position = Vector2(630, 0)
-scale = Vector2(0.78, 0.78)
+position = Vector2(610, 0)
+scale = Vector2(0.74, 0.74)
 
 [node name="Swordswoman" parent="Characters" instance=ExtResource("5")]
-position = Vector2(870, 0)
-scale = Vector2(0.72, 0.72)
+position = Vector2(840, 0)
+scale = Vector2(0.68, 0.68)
 
 [node name="TargetDummy" parent="." instance=ExtResource("6")]
 position = Vector2(1120, 390)
@@ -67,46 +67,93 @@ position = Vector2(1120, 390)
 [node name="UI" type="CanvasLayer" parent="."]
 
 [node name="Title" type="Label" parent="UI"]
-offset_left = 24.0
-offset_top = 10.0
-offset_right = 720.0
-offset_bottom = 42.0
+offset_left = 16.0
+offset_top = 6.0
+offset_right = 520.0
+offset_bottom = 34.0
 theme_override_colors/font_color = Color(0.95, 0.96, 0.98, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 26
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 22
 text = "Pixel Character Sprites"
 
 [node name="Instructions" type="Label" parent="UI"]
-offset_left = 24.0
-offset_top = 44.0
-offset_right = 980.0
-offset_bottom = 96.0
+offset_left = 16.0
+offset_top = 34.0
+offset_right = 700.0
+offset_bottom = 78.0
 theme_override_colors/font_color = Color(0.82, 0.86, 0.9, 1)
-theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 14
-text = "1 Idle  2 Run  3 Attack anim  4 Death  F Flip
-A Basic attack dummy  Q Special ability  R Reset combat"
-
-[node name="StatusLabel" type="Label" parent="UI"]
-offset_left = 24.0
-offset_top = 98.0
-offset_right = 760.0
-offset_bottom = 122.0
-theme_override_colors/font_color = Color(0.7, 0.9, 0.75, 1)
-theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 14
-text = "Anim: idle | Facing: right | Dummy HP: 500/500"
-
-[node name="CombatLog" type="Label" parent="UI"]
-offset_left = 780.0
-offset_top = 12.0
-offset_right = 1260.0
-offset_bottom = 180.0
-theme_override_colors/font_color = Color(0.78, 0.84, 0.9, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 12
+text = "1-4 anims  F flip  A basic(+dummy hitback)  Q special  R reset
+Tab select unit  F1-F10 toggle item  U unequip  click unit"
+
+[node name="StatusLabel" type="Label" parent="UI"]
+offset_left = 16.0
+offset_top = 78.0
+offset_right = 700.0
+offset_bottom = 100.0
+theme_override_colors/font_color = Color(0.7, 0.9, 0.75, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 12
+text = "Status"
+
+[node name="EquipPanel" type="Control" parent="UI"]
+offset_left = 16.0
+offset_top = 104.0
+offset_right = 440.0
+offset_bottom = 340.0
+
+[node name="Bg" type="ColorRect" parent="UI/EquipPanel"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.08, 0.1, 0.13, 0.88)
+
+[node name="Title" type="Label" parent="UI/EquipPanel"]
+offset_left = 10.0
+offset_top = 6.0
+offset_right = 410.0
+offset_bottom = 26.0
+theme_override_colors/font_color = Color(0.95, 0.9, 0.7, 1)
+theme_override_font_sizes/font_size = 14
+text = "Equip"
+
+[node name="Slots" type="Label" parent="UI/EquipPanel"]
+offset_left = 10.0
+offset_top = 28.0
+offset_right = 410.0
+offset_bottom = 108.0
+theme_override_colors/font_color = Color(0.85, 0.88, 0.92, 1)
+theme_override_font_sizes/font_size = 11
+text = "Slots"
+
+[node name="Bag" type="Label" parent="UI/EquipPanel"]
+offset_left = 10.0
+offset_top = 108.0
+offset_right = 420.0
+offset_bottom = 300.0
+theme_override_colors/font_color = Color(0.78, 0.84, 0.9, 1)
+theme_override_font_sizes/font_size = 11
+text = "Bag"
+
+[node name="Hint" type="Label" parent="UI/EquipPanel"]
+offset_left = 10.0
+offset_top = 300.0
+offset_right = 420.0
+offset_bottom = 320.0
+theme_override_colors/font_color = Color(0.65, 0.75, 0.7, 1)
+theme_override_font_sizes/font_size = 10
+text = "Hint"
+
+[node name="CombatLog" type="Label" parent="UI"]
+offset_left = 760.0
+offset_top = 8.0
+offset_right = 1264.0
+offset_bottom = 240.0
+theme_override_colors/font_color = Color(0.78, 0.84, 0.9, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 11
 text = "Combat log"

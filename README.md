@@ -1,128 +1,147 @@
 # Pixel Character Sprites (Godot 4)
 
-A small **Godot 4.7** (latest stable 4.x) **2D / GDScript** project with four AI pixel-art characters, cleaned into transparent, feet-aligned sprite sheets, wired into reusable `AnimatedSprite2D` scenes, and backed by a data-driven **unit stats / combat** layer.
+A small **Godot 4.7** **2D / GDScript** project with four AI pixel-art characters, cleaned sprite sheets, reusable scenes, and data-driven **unit stats, deploy cost, equipment, and combat** systems a future Miragine War–style lane loop can plug into. The demo shows them live (no full game loop yet).
 
 ## Open & run
 
-1. Install [Godot 4.7.x](https://godotengine.org/download) (standard build, GDScript).
-2. Open this folder in Godot (**Import** → select `project.godot`).
-3. Press **F5** (or Play). The main scene is `scenes/main.tscn`.
+1. Install [Godot 4.7.x](https://godotengine.org/download) (standard / GDScript).
+2. Open this folder (`project.godot`).
+3. Press **F5**. Main scene: `scenes/main.tscn`.
 
 ### Demo controls
 
 | Key | Action |
 |-----|--------|
-| `1` | Idle (loop) |
-| `2` | Run (loop) |
-| `3` | Attack animation only |
-| `4` | Death animation |
-| `F` | Flip facing left/right |
-| `A` | All units **basic-attack** the target dummy |
-| `Q` | All units fire their **special ability** at the dummy |
-| `R` | Reset unit + dummy HP / cooldowns |
+| `1`–`4` | Idle / Run / Attack anim / Death |
+| `F` | Flip facing |
+| `A` | All units basic-attack the dummy (dummy then hits back — shows thorns) |
+| `Q` | All units fire specials |
+| `R` | Reset combat |
+| `Tab` | Select next unit |
+| Click | Select a unit |
+| `F1`–`F10` | Toggle equip bag item on the selected unit |
+| `U` | Unequip all on selected unit |
 
-Floating damage numbers and a combat log (top-right) show the results. Each unit also has an HP bar and a small stat panel.
+Each unit shows an HP bar + live effective-stat panel. The **Equip** panel (left) lists slots, bag items, and effective ATK/DEF/SDEF/SPD/Cost. Combat log is top-right.
 
 ## Unit stats (data-driven)
 
-**Choice: one `UnitStats` custom Resource (`.tres`) per unit under `data/units/`.**
+**One `UnitStats` `.tres` per unit in `data/units/`** (inspector-friendly). Nested `SpecialAbility` is edited on the same resource.
 
-Why not a single JSON file? Godot’s inspector edits `@export` fields on Resources natively (spinners, toggles, nested `SpecialAbility`), with undo and `.tres` diffs that stay readable. JSON would need a custom editor dock or hand-editing outside the engine. For designers tuning numbers inside Godot, `.tres` is the better fit. Adding a unit later is: new sprite sheet + new `data/units/<id>.tres` + scene that references it.
+### Speed design (Miragine-style)
 
-| File | Role |
-|------|------|
-| `scripts/data/unit_stats.gd` | `UnitStats` resource (`class_name`) |
-| `scripts/data/special_ability.gd` | Nested `SpecialAbility` resource |
-| `data/units/*.tres` | Per-unit editable sheets |
-| `scripts/combat/damage_formula.gd` | Shared damage math |
-| `scripts/combat/ability_runner.gd` | Maps `ability_id` → gameplay effect |
+**`speed` is the lane movement stat (pixels/second).** It **replaces** the old `move_speed` field.
+
+**Attack cooldown stays separate.** In a lane battler, a dwarf should walk slowly without being forced into a molasses swing rate, and a skeleton can be both fast on the lane *and* quick on the swing. Coupling both into one “Speed” number fights role design.
+
+| Stat | Meaning |
+|------|---------|
+| **Speed** | How fast the unit walks the lane (future game loop). Shown as SPD. |
+| **Attack cooldown** | Seconds between basic attacks. Items can shorten it via `% attack cooldown`. |
+
+### Deploy cost
+
+**`cost`** is the Miragine-style gold/mana price to spawn the unit.
+
+Suggested formula (`UnitStats.suggest_cost()`):
+
+```
+range_term = range_px/40   if ranged else range_px/100
+score = HP/15 + ATK*2 + DEF*1.5 + SDEF + Speed/30 + range_term
+raw   = round_to_5(score)   # clamp 40..200
+```
+
+Then apply light **role multipliers** when authoring the `.tres`:
+
+- Tank / elite ≈ ×1.2  
+- Ranged premium ≈ ×1.2  
+- Glass cannon ≈ ×0.95  
+
+Hand-tuned costs below follow that reasoning so new units stay consistent.
 
 ### Current roster
 
-| Unit | HP | ATK | DEF | SDEF | Range | Move | Atk CD | Special |
-|------|----|-----|-----|------|-------|------|--------|---------|
-| **Dwarf Axe** | 180 | 22 | 18 | 10 | 70 melee | 90 | 1.05s | **Cleave** — 140% physical + 1.25s stun (CD 7s) |
-| **Skeleton Scythe** | 90 | 20 | 6 | 8 | 110 melee | 145 | 0.70s | **Soul Siphon** — special dmg (pwr 26), heal 50% (CD 6s) |
-| **Crossbow Archer** | 75 | 18 | 5 | 7 | 320 ranged | 110 | 1.15s | **Piercing Bolt** — special dmg (pwr 28), 50% SDEF pierce (CD 5.5s) |
-| **Swordswoman** | 120 | 18 | 12 | 12 | 80 melee | 120 | 0.85s | **Parry Riposte** — +12 DEF / 2.5s then 125% physical riposte (CD 6.5s) |
+| Unit | HP | ATK | DEF | SDEF | Range | **Speed** | Atk CD | **Cost** | Special |
+|------|----|-----|-----|------|-------|-----------|--------|----------|---------|
+| **Dwarf Axe** | 180 | 22 | 18 | 10 | 70 melee | **85** | 1.05s | **120** | Cleave — 140% phys + stun |
+| **Skeleton Scythe** | 90 | 20 | 6 | 8 | 110 melee | **150** | 0.70s | **65** | Soul Siphon — special drain + heal |
+| **Crossbow Archer** | 75 | 18 | 5 | 7 | 320 ranged | **110** | 1.15s | **80** | Piercing Bolt — 50% SDEF pierce |
+| **Swordswoman** | 120 | 18 | 12 | 12 | 80 melee | **125** | 0.85s | **90** | Parry Riposte — +DEF then riposte |
 
 ### Damage formula
 
-Documented in code (`DamageFormula`) and used by basic attacks + abilities:
-
 ```
-physical_damage = max(1, round((attack - defence * 0.5 * (1 - pierce)) * multiplier))
-special_damage  = max(1, round((power  - special_defence * 0.5 * (1 - pierce)) * multiplier))
+physical = max(1, round((ATK − DEF × 0.5 × (1 − pierce)) × mult))
+special  = max(1, round((power − SDEF × 0.5 × (1 − pierce)) × mult))
 ```
 
-- **Basic attacks** use `physical_damage(attack, target.defence)`.
-- **Special / magic** hits (Soul Siphon, Piercing Bolt) use `special_damage(ability.power, target.special_defence)`.
-- **Physical specials** (Cleave, Parry Riposte) still use the physical formula, optionally with a multiplier.
-- `pierce` is `0..1` and ignores that fraction of the relevant defence (used by Piercing Bolt).
+Combat always reads **`EffectiveStats`** (base + items), computed in `scripts/combat/effective_stats.gd`.
 
-Dummy baseline: **500 HP**, DEF 10, SDEF 10.
+## Items & equipment
 
-### Upcoming units (sheets not in repo yet)
+Editable **`ItemData`** resources in `data/items/*.tres`.
 
-When those sprites arrive, add a sheet + `data/units/<id>.tres` only — no combat-code changes unless you invent a new `ability_id`.
+**Slots per unit:** `weapon` · `armour` · `accessory`  
+**API:** `Equipment.equip` / `unequip_slot` / `unequip_all` on each character; effective stats refresh automatically.
 
-| Planned unit | Suggested role | Suggested special |
-|--------------|----------------|-------------------|
-| Wizard (staff) | Squishy mage, long cast range | **Arc Bolt** — high special power, small AoE radius param |
-| Bazooka soldier | Slow heavy ranged | **Rocket** — huge physical burst, long cooldown, splash radius |
-| Spearman | Mid-range poke melee | **Skewer** — extended range strike + brief slow |
-| Cleric (mace + book) | Support hybrid | **Blessed Mend** — heal ally / self; smite uses special defence |
-| Horned brute (cleaver) | High HP brawler | **Rampage** — damage + self ATK buff for a few seconds |
-| Mounted lancer | Mobile charge melee | **Lance Charge** — dash distance + bonus damage vs stunned |
+Modifiers: flat + percent for HP, ATK, DEF, SDEF, range, speed, attack cooldown, and cost.  
+Formula: `(base + flat) * (1 + percent)` (attack cooldown percent **shortens** the interval).
+
+Optional **restrictions:** melee-only / ranged-only.
+
+### Starter items
+
+| Item | Slot | Mods | Passive / notes |
+|------|------|------|----------------|
+| Iron Cleaver | Weapon | +6 ATK | Melee only |
+| Bodkin Bolts | Weapon | +4 ATK, +40 range | Ranged only |
+| Swift Dagger | Weapon | +3 ATK, +20 SPD, −10% atk CD | — |
+| Oak Plate | Armour | +35 HP, +5 DEF, −10 SPD | — |
+| Soft Leather | Armour | +15 HP, +2 DEF, +25 SPD | — |
+| Warded Cloak | Armour | +6 SDEF, +2 DEF, +10% HP | — |
+| Thorn Band | Accessory | +2 DEF | **thorns** — reflect 30% physical taken |
+| Leech Charm | Accessory | +2 ATK | **lifesteal_basic** — heal 20% of basic damage |
+| First Strike Sigil | Accessory | +10 SPD | **first_hit_bonus** — first basic +35% dmg / combat |
+| Mercenary Badge | Accessory | +8 SPD, −15% cost | Cheaper deploy |
+
+### Add an item
+
+1. Create Resource → `ItemData` in the inspector (or duplicate a `.tres`).  
+2. Save under `data/items/<id>.tres` with an icon under `assets/items/icons/`.  
+3. Set `passive_id` only if `AbilityRunner` / character already handles it (`thorns`, `lifesteal_basic`, `first_hit_bonus`) — or extend those hooks.
+
+## Add a new unit later
+
+Only need a **sprite sheet + stats entry** (plus a scene that points at them):
+
+1. `assets/source/<name>.png` → `python3 tools/preprocess_sprites.py --only <name>` → `generate_godot_resources.py`  
+2. Create `data/units/<name>.tres` (`UnitStats`: include **Speed** + **Cost**).  
+3. Character scene references the new `sprite_frames.tres` + stats. Equip system works with no extra code unless you add a new `ability_id` or `passive_id`.
+
+### Upcoming sheets (not in repo yet)
+
+| Unit | Suggested role | Notes |
+|------|----------------|-------|
+| Dagger rogue | Fast glass melee | High Speed, low Cost/HP |
+| Stone golem | Ultra-tank | High HP/DEF, very low Speed, high Cost |
+| Hammer soldier | Mid melee bruiser | Between dwarf and swordswoman |
+| Feathered shaman | Support / special caster | High SDEF interaction |
+| Bow archer | Mid-long ranged | Cheaper/faster than crossbow |
+| Goblin wolf rider | High Speed charge melee | Mobile, fragile |
 
 ## Folder layout
 
 ```
-assets/source/              Original 1254×1254 sheets (committed)
-assets/characters/<name>/   Processed sheets, frames, SpriteFrames
-data/units/                 UnitStats .tres (edit in inspector)
-scenes/characters/          Reusable character scenes
-scenes/target_dummy.tscn    Combat test dummy
-scenes/main.tscn            Side-by-side demo (main scene)
-scripts/data/               UnitStats + SpecialAbility
-scripts/combat/             Damage formula, AbilityRunner, Combatant
-scripts/ui/                 Floating combat text
-tools/preprocess_sprites.py Background key, cut, align
-tools/generate_godot_resources.py  Rebuild SpriteFrames / scenes
-artifacts/                  Contact sheets + demo screenshot
+data/units/                 UnitStats .tres
+data/items/                 ItemData .tres
+assets/items/icons/         Placeholder item icons
+assets/characters/<name>/   Processed sheets + SpriteFrames
+scripts/data/               UnitStats, SpecialAbility, ItemData, ItemCatalog
+scripts/combat/             DamageFormula, EffectiveStats, Equipment, AbilityRunner, Combatant
+scenes/characters/          Unit scenes (stats + HUD)
+scenes/main.tscn            Demo with equip panel + dummy
+artifacts/demo_screenshot.png
 ```
-
-## Characters & frame sizes
-
-| Character | Folder | Frame size |
-|-----------|--------|------------|
-| Dwarf with axe | `dwarf_axe` | **308×299** |
-| Skeleton with scythe | `skeleton_scythe` | **331×249** |
-| Hooded crossbow archer | `crossbow_archer` | **281×229** |
-| Helmeted swordswoman | `swordswoman` | **300×257** |
-
-Animations (row order on the source sheet): idle / run / attack / death (4 frames each).
-
-Project defaults: **Nearest** texture filter, 2D pixel snap, window **1280×720**, stretch `canvas_items` + `keep`.
-
-## Add a new unit (sheet + stats)
-
-1. Drop a **4×4** RGBA PNG into `assets/source/<name>.png` and run:
-
-```bash
-pip install -r requirements.txt
-python3 tools/preprocess_sprites.py --only <name>
-python3 tools/generate_godot_resources.py
-```
-
-2. In Godot: **Create Resource → UnitStats**, fill stats / special, save as `data/units/<name>.tres`.
-3. Duplicate a character scene, point `stats` at the new `.tres` and `SpriteFrames` at the new sheet.
-4. If the special needs new behaviour, add a branch in `AbilityRunner` for that `ability_id` (existing ids: `cleave`, `soul_siphon`, `piercing_bolt`, `parry_riposte`).
-
-### What the preprocess script does
-
-- Keys out near-white / soft / dark fringe **only when connected to the image border** (protects bones & metal highlights).
-- Hardens to **1-bit alpha**, detects uneven cells via opacity projections, aligns frames on a shared feet/ground line.
 
 ## Headless check
 

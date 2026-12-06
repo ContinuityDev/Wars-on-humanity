@@ -1,5 +1,5 @@
 extends SceneTree
-## Load main scene, fire a special volley so damage numbers show, save PNG.
+## Load main scene, equip sample gear, fight dummy, save PNG.
 ## Usage: godot --path . --script res://scripts/capture_demo.gd
 
 
@@ -17,10 +17,25 @@ func _run() -> void:
 	await process_frame
 
 	var main := get_root().get_child(get_root().get_child_count() - 1)
-	if main and main.has_method("_all_special"):
-		main._all_special()
+	if main:
+		# Equip a visible loadout on the dwarf for the screenshot.
+		if main.has_method("_select_index"):
+			main._select_index(0)
+		var items: Array = ItemCatalog.load_all()
+		var by_id := {}
+		for it in items:
+			by_id[it.item_id] = it
+		var unit = main._selected_unit() if main.has_method("_selected_unit") else null
+		if unit:
+			for id in ["iron_cleaver", "oak_plate", "thorn_band"]:
+				if by_id.has(id):
+					unit.equip_item(by_id[id])
+		if main.has_method("_refresh_equip_panel"):
+			main._refresh_equip_panel()
+		if main.has_method("_all_basic_attack"):
+			main._all_basic_attack()
 	await process_frame
-	await create_timer(0.45).timeout
+	await create_timer(0.55).timeout
 
 	var img: Image = get_root().get_viewport().get_texture().get_image()
 	if img == null:

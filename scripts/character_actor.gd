@@ -1,5 +1,8 @@
 extends Combatant
-## Reusable character actor: sprite anims + stats-driven combat.
+## Reusable character actor: sprite anims + stats + equipment.
+
+signal equipment_changed
+signal selected_changed(is_selected: bool)
 
 @export var stats: UnitStats
 
@@ -8,24 +11,30 @@ extends Combatant
 @onready var hp_bar: ProgressBar = $HUD/HPBar
 @onready var stat_panel: Label = $HUD/StatPanel
 @onready var cooldown_label: Label = $HUD/CooldownLabel
+@onready var select_ring: ColorRect = get_node_or_null("SelectRing")
 
+var equipment: Equipment = Equipment.new()
 var attack_cd_left: float = 0.0
 var special_cd_left: float = 0.0
 var _facing_right: bool = true
+var _selected: bool = false
+var _first_hit_ready: bool = false
+var _first_hit_bonus: float = 0.0
 
 
 func _ready() -> void:
-	if stats != null:
-		display_name = stats.display_name
-		max_hp = stats.max_hp
-		defence = stats.defence
-		special_defence = stats.special_defence
+	add_to_group("demo_units")
+	equipment.changed.connect(_on_equipment_changed)
+	_apply_effective_to_combatant(false)
 	super._ready()
-	if name_label:
-		name_label.text = display_name
+	if name_label and stats != null:
+		name_label.text = stats.display_name
+		display_name = stats.display_name
 	if sprite and sprite.sprite_frames and sprite.sprite_frames.has_animation("idle"):
 		play_anim("idle")
+	_refresh_first_hit_state()
 	_refresh_hud()
+	_refresh_select_visual()
 	hp_changed.connect(_on_hp_changed)
 	damaged.connect(_on_damaged)
 
@@ -35,6 +44,20 @@ func _process(delta: float) -> void:
 	attack_cd_left = maxf(0.0, attack_cd_left - delta)
 	special_cd_left = maxf(0.0, special_cd_left - delta)
 	_refresh_cooldowns()
+
+
+func get_effective() -> EffectiveStats:
+	return EffectiveStats.compute(stats, equipment.all_equipped())
+
+
+func set_selected(value: bool) -> void:
+	_selected = value
+	_refresh_select_visual()
+	selected_changed.emit(value)
+
+
+func is_selected() -> bool:
+	return _selected
 
 
 func play_anim(anim_name: String) -> void:
@@ -55,32 +78,50 @@ func toggle_facing() -> void:
 	set_facing(not _facing_right)
 
 
+func equip_item(item: ItemData) -> String:
+	var err := equipment.equip(item, stats)
+	return err
+
+
+func unequip_slot(slot_key: String) -> void:
+	equipment.unequip_slot(slot_key)
+
+
+func unequip_all() -> void:
+	equipment.unequip_all()
+
+
 func can_basic_attack() -> bool:
 	return not is_dead and not is_stunned() and attack_cd_left <= 0.0 and stats != null
 
 
 func can_special() -> bool:
-	return not is_dead and not is_stunned() and special_cd_left <= 0.0 and stats != null and stats.special != null
+	var eff := get_effective()
+	return not is_dead and not is_stunned() and special_cd_left <= 0.0 and eff.special != null
 
 
 func try_basic_attack(target: Combatant) -> Dictionary:
 	if not can_basic_attack():
 		return {"ok": false, "notes": "on cooldown" if attack_cd_left > 0.0 else "cannot act"}
+	var eff := get_effective()
 	play_anim("attack")
-	var result := AbilityRunner.basic_attack(self, target, stats)
+	var result := AbilityRunner.basic_attack(self, target, eff)
 	if result.ok:
-		attack_cd_left = stats.attack_cooldown
+		attack_cd_left = eff.attack_cooldown
 		_spawn_float("-%d" % result.damage, Color(1.0, 0.75, 0.35), target)
+		if result.healed > 0:
+			_spawn_float("+%d" % result.healed, Color(0.45, 1.0, 0.55), self)
 	return result
 
 
 func try_special(target: Combatant) -> Dictionary:
 	if not can_special():
 		return {"ok": false, "notes": "on cooldown" if special_cd_left > 0.0 else "cannot act"}
+	var eff := get_effective()
 	play_anim("attack")
-	var result := AbilityRunner.execute(self, target, stats)
+	var result := AbilityRunner.execute(self, target, eff)
 	if result.ok:
-		special_cd_left = stats.special.cooldown
+		special_cd_left = eff.special.cooldown
 		var color := Color(0.55, 0.85, 1.0) if result.is_special else Color(1.0, 0.55, 0.35)
 		_spawn_float("-%d" % result.damage, color, target)
 		if result.healed > 0:
@@ -90,17 +131,66 @@ func try_special(target: Combatant) -> Dictionary:
 	return result
 
 
+func consume_first_hit_bonus() -> float:
+	if not _first_hit_ready:
+		return 0.0
+	_first_hit_ready = false
+	return _first_hit_bonus
+
+
+func apply_thorns(source: Node, incoming_damage: int) -> void:
+	var eff := get_effective()
+	for item in eff.passives:
+		if item.passive_id != "thorns":
+			continue
+		var ratio := float(item.passive_params.get("ratio", 0.25))
+		var reflect := maxi(1, int(round(float(incoming_damage) * ratio)))
+		if source != null and source.has_method("take_damage"):
+			source.take_damage(reflect, false, null)
+			_spawn_float("thorns %d" % reflect, Color(0.7, 1.0, 0.55), source)
+
+
 func reset_combat() -> void:
+	_apply_effective_to_combatant(true)
 	super.reset_combat()
 	attack_cd_left = 0.0
 	special_cd_left = 0.0
-	if stats != null:
-		max_hp = stats.max_hp
-		defence = stats.defence
-		special_defence = stats.special_defence
-		hp = max_hp
+	_refresh_first_hit_state()
 	play_anim("idle")
 	_refresh_hud()
+
+
+func _on_equipment_changed() -> void:
+	var ratio := 1.0 if max_hp <= 0 else float(hp) / float(max_hp)
+	_apply_effective_to_combatant(false)
+	hp = clampi(int(round(float(max_hp) * ratio)), 1 if not is_dead else 0, max_hp)
+	if is_dead:
+		hp = 0
+	_refresh_first_hit_state()
+	_refresh_hud()
+	hp_changed.emit(hp, max_hp)
+	equipment_changed.emit()
+
+
+func _apply_effective_to_combatant(reset_hp: bool) -> void:
+	var eff := get_effective()
+	display_name = eff.display_name
+	max_hp = eff.max_hp
+	defence = eff.defence
+	special_defence = eff.special_defence
+	if reset_hp:
+		hp = max_hp
+
+
+func _refresh_first_hit_state() -> void:
+	_first_hit_ready = false
+	_first_hit_bonus = 0.0
+	var eff := get_effective()
+	for item in eff.passives:
+		if item.passive_id == "first_hit_bonus":
+			_first_hit_ready = true
+			_first_hit_bonus = float(item.passive_params.get("bonus_mult", 0.35))
+			break
 
 
 func _on_hp_changed(current: int, maximum: int) -> void:
@@ -117,17 +207,20 @@ func _on_damaged(_amount: int, _is_special: bool) -> void:
 
 
 func _refresh_hud() -> void:
+	var eff := get_effective()
 	if hp_bar:
 		hp_bar.max_value = max_hp
 		hp_bar.value = hp
-	if stat_panel and stats != null:
-		var range_tag := "Ranged" if stats.is_ranged else "Melee"
-		var special_name := stats.special.display_name if stats.special else "-"
-		stat_panel.text = "HP %d/%d\nATK %d  DEF %d  SDEF %d\n%s %dpx  SPD %.0f\nSpecial: %s" % [
-			hp, max_hp,
-			stats.attack, stats.defence, stats.special_defence,
-			range_tag, int(stats.range_px), stats.move_speed,
-			special_name,
+	if name_label:
+		name_label.text = eff.display_name
+	if stat_panel:
+		var range_tag := "Ranged" if eff.is_ranged else "Melee"
+		var special_name := eff.special.display_name if eff.special else "-"
+		stat_panel.text = "HP %d/%d  Cost %d\nATK %d  DEF %d  SDEF %d\n%s %dpx  SPD %.0f\nAtkCD %.2fs  %s" % [
+			hp, max_hp, eff.cost,
+			eff.attack, eff.defence, eff.special_defence,
+			range_tag, int(eff.range_px), eff.speed,
+			eff.attack_cooldown, special_name,
 		]
 	_refresh_cooldowns()
 
@@ -143,6 +236,12 @@ func _refresh_cooldowns() -> void:
 		cooldown_label.text = "Atk %s | Spc %s" % [atk, spec]
 
 
+func _refresh_select_visual() -> void:
+	if select_ring:
+		select_ring.visible = _selected
+	modulate = Color(1.15, 1.2, 0.95) if _selected else Color.WHITE
+
+
 func _spawn_float(text: String, color: Color, at: Node2D) -> void:
 	var floater_script: Script = load("res://scripts/ui/floating_text.gd")
 	var floater: Node2D = floater_script.new()
@@ -152,3 +251,14 @@ func _spawn_float(text: String, color: Color, at: Node2D) -> void:
 		parent = get_parent()
 	parent.add_child(floater)
 	floater.global_position = at.global_position + Vector2(0, -90)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Click-to-select for the demo.
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var local := to_local(get_global_mouse_position())
+		# Approximate body hitbox around the sprite.
+		if Rect2(-70, -140, 140, 200).has_point(local):
+			get_tree().call_group("demo_units", "set_selected", false)
+			set_selected(true)
+			get_viewport().set_input_as_handled()

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/icons/thorn_band.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+item_id = "thorn_band"
+display_name = "Thorn Band"
+description = "Passive: thorns — reflect 30% of physical damage taken."
+icon = ExtResource("2")
+slot = 2
+flat_defence = 2
+passive_id = "thorns"
+passive_params = {
+"ratio": 0.3
+}
