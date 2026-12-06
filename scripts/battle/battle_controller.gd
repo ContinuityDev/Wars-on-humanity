@@ -291,11 +291,11 @@ func _build_deploy_bar() -> void:
 		if portrait:
 			btn.icon = portrait
 		btn.text = "%d [%d]" % [stats.cost, (i % 9) + 1]
-		btn.tooltip_text = stats.display_name
 		btn.pressed.connect(_try_deploy.bind(unit_id))
 		cell.add_child(btn)
 		_deploy_buttons[unit_id] = btn
 		_deploy_cds[unit_id] = 0.0
+		_refresh_deploy_tooltip(unit_id)
 
 		var grid := VBoxContainer.new()
 		grid.add_theme_constant_override("separation", 1)
@@ -649,6 +649,24 @@ func _apply_upgrades_to_living(team: int, unit_id: String) -> void:
 		actor.set_battle_upgrades(levels, upgrade_table)
 
 
+func _refresh_deploy_tooltip(unit_id: String) -> void:
+	if not _deploy_buttons.has(unit_id):
+		return
+	var stats := UnitRoster.load_stats(unit_id)
+	if stats == null:
+		return
+	var levels := _upgrade_levels_for(0, unit_id)
+	var eff := EffectiveStats.compute(stats, GameState.get_equipment(unit_id))
+	if upgrade_table:
+		upgrade_table.apply(eff, levels)
+	var btn: Button = _deploy_buttons[unit_id]
+	btn.tooltip_text = "%s\nHP %d · ATK %d · BLD %d · SPD %.0f\nCD %.2fs%s" % [
+		stats.display_name,
+		eff.max_hp, eff.attack, eff.building_damage, eff.speed, eff.attack_cooldown,
+		" · RNG %.0f" % eff.range_px if stats.is_ranged else "",
+	]
+
+
 func _refresh_upgrade_buttons() -> void:
 	if upgrade_table == null:
 		return
@@ -672,6 +690,8 @@ func _refresh_upgrade_buttons() -> void:
 			btn.tooltip_text = "%s Lv%d → Lv%d\n%s\nCost %dg" % [
 				label, lv, lv + 1, upgrade_table.next_bonus_text(track), cost
 			]
+	for unit_id in _deploy_buttons.keys():
+		_refresh_deploy_tooltip(str(unit_id))
 
 
 func _spawn_unit(unit_id: String, team: int, gear: Array, lane_override: int) -> bool:

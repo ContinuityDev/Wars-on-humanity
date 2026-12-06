@@ -23,6 +23,7 @@ speed = 150.0
 attack_cooldown = 0.7
 cost = 65
 attack = 20
+building_damage = 12
 defence = 6
 special_defence = 8
 is_ranged = false

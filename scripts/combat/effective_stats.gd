@@ -6,14 +6,14 @@ var unit_id: String = ""
 var display_name: String = "Unit"
 var max_hp: int = 100
 var attack: int = 15
+## Separate offense vs buildings / bases.
+var building_damage: int = 12
 var defence: int = 10
 var special_defence: int = 10
 var range_px: float = 80.0
 var speed: float = 120.0
 var attack_cooldown: float = 1.0
 var special_cooldown_mult: float = 1.0
-## Multiplier on damage dealt to buildings and bases (1.0 = none).
-var building_damage_mult: float = 1.0
 var cost: int = 100
 var is_ranged: bool = false
 var tags: PackedStringArray = []
@@ -85,6 +85,7 @@ static func compute(base: UnitStats, equipped: Array) -> EffectiveStats:
 
 	e.max_hp = _i(base.max_hp, flat.max_hp, pct.max_hp, 1)
 	e.attack = _i(base.attack, flat.attack, pct.attack, 1)
+	e.building_damage = maxi(1, base.building_damage)
 	e.defence = _i(base.defence, flat.defence, pct.defence, 0)
 	e.special_defence = _i(base.special_defence, flat.special_defence, pct.special_defence, 0)
 	e.range_px = maxf(1.0, (base.range_px + flat.range_px) * (1.0 + pct.range_px))

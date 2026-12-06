@@ -44,7 +44,7 @@ godot --headless --export-release "Web" build/web/index.html
 
 - **Tall organic map** (~5600×2160, ~2× previous length × ~3× viewport height): three winding dirt routes with forks, chokepoints, and clearings for captures; grass + irregular forest/rock masses; pathing grid matches the baked art (`map_seed` in balance). Camera pans freely and the minimap covers the full world.
 - **Tight snowball economy**: start at **0 gold**, flat keep **+5/s** (does not scale with base level; enemy mirrored). No gold cap. Growth from Gold Mines + captures. Base upgrades are HP/DEF only.
-- **Unit investment** (Units tab): per-type permanent upgrades — HP / ATK / SPD / (AS|RNG) / **BLD** (building damage), 5 levels (`data/battle/unit_upgrade_table.tres`). Applies to living and future units; enemy AI buys them sometimes.
+- **Unit investment** (Units tab): per-type permanent upgrades — HP / ATK / SPD / (AS|RNG) / **BLD**, 5 levels (`data/battle/unit_upgrade_table.tres`). **BLD** is a separate `building_damage` stat (vs structures only; Attack hits units). Applies to living and future units; enemy AI buys them sometimes.
 - **Capture points**: flag + owner ring + progress arc (label on hover / while capturing).
 - **Buildings** have **4 levels** (3 upgrades). See defaults below.
 - **Enemy AI**: waves, captures, builds, structure upgrades, and unit upgrades (blue-tinted art).

@@ -322,9 +322,9 @@ func _refresh_hud() -> void:
 	if stat_panel:
 		var range_tag := "Ranged" if eff.is_ranged else "Melee"
 		var special_name := eff.special.display_name if eff.special else "-"
-		stat_panel.text = "HP %d/%d  Cost %d\nATK %d  DEF %d  SDEF %d\n%s %dpx  SPD %.0f\nAtkCD %.2fs  %s" % [
+		stat_panel.text = "HP %d/%d  Cost %d\nATK %d  BLD %d  DEF %d\n%s %dpx  SPD %.0f\nAtkCD %.2fs  %s" % [
 			hp, max_hp, eff.cost,
-			eff.attack, eff.defence, eff.special_defence,
+			eff.attack, eff.building_damage, eff.defence,
 			range_tag, int(eff.range_px), eff.speed,
 			eff.attack_cooldown, special_name,
 		]

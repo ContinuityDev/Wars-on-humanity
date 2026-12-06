@@ -17,15 +17,15 @@ const TRACK_BUILDING := "building"
 @export var building_base_cost: int = 32
 @export var building_cost_growth: float = 1.5
 
-@export_group("Bonus per level (multiplicative)")
+@export_group("Bonus per level")
 @export var hp_pct: float = 0.12
 @export var attack_pct: float = 0.10
 @export var speed_pct: float = 0.08
 ## Shortens attack cooldown (faster swings).
 @export var attack_speed_pct: float = 0.08
 @export var range_pct: float = 0.10
-## Extra damage vs buildings / bases per level (additive on a 1.0 baseline).
-@export var building_pct: float = 0.15
+## Raises the separate building_damage stat (% of current).
+@export var building_pct: float = 0.18
 
 
 static func tracks_for(stats: UnitStats) -> PackedStringArray:
@@ -71,7 +71,7 @@ func bonus_text(track: String, level: int) -> String:
 	if track == TRACK_ATTACK_SPEED:
 		return "-%.0f%% attack CD" % pct
 	if track == TRACK_BUILDING:
-		return "+%.0f%% vs buildings" % pct
+		return "+%.0f%% building damage" % pct
 	return "+%.0f%%" % pct
 
 
@@ -80,7 +80,7 @@ func next_bonus_text(track: String) -> String:
 	if track == TRACK_ATTACK_SPEED:
 		return "-%.0f%% attack CD / level" % pct
 	if track == TRACK_BUILDING:
-		return "+%.0f%% damage vs buildings & bases / level" % pct
+		return "+%.0f%% building damage / level" % pct
 	return "+%.0f%% / level" % pct
 
 
@@ -104,7 +104,7 @@ func apply(eff: EffectiveStats, levels: Dictionary) -> void:
 	if rng_lv > 0:
 		eff.range_px = maxf(1.0, eff.range_px * (1.0 + range_pct * float(rng_lv)))
 	if bld_lv > 0:
-		eff.building_damage_mult = 1.0 + building_pct * float(bld_lv)
+		eff.building_damage = maxi(1, int(round(float(eff.building_damage) * (1.0 + building_pct * float(bld_lv)))))
 
 
 func _pct_for(track: String) -> float:

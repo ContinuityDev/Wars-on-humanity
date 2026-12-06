@@ -19,6 +19,8 @@ extends Resource
 
 @export_group("Offense / Defence")
 @export var attack: int = 15
+## Damage dealt to buildings and bases (separate from Attack vs units).
+@export var building_damage: int = 12
 @export var defence: int = 10
 @export var special_defence: int = 10
 

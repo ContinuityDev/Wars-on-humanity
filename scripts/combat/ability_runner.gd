@@ -78,9 +78,8 @@ static func basic_attack(attacker: Node, target: Combatant, eff: EffectiveStats)
 			mult += bonus
 			notes = "first-hit basic"
 
-	var atk := float(eff.attack + _attack_bonus(attacker))
+	var atk := float(_offense_stat(eff, target, attacker))
 	var dmg := DamageFormula.physical_damage(atk, target.get_defence(), mult)
-	dmg = _scale_structure_damage(eff, target, dmg)
 	target.take_damage(dmg, false, attacker)
 	result.ok = true
 	result.damage = dmg
@@ -106,17 +105,16 @@ static func _is_structure(target: Combatant) -> bool:
 	return target is BattleBuilding or target is BattleBase
 
 
-static func _scale_structure_damage(eff: EffectiveStats, target: Combatant, dmg: int) -> int:
-	if dmg <= 0 or eff == null or not _is_structure(target):
-		return dmg
-	var m := maxf(1.0, eff.building_damage_mult)
-	if m <= 1.001:
-		return dmg
-	return maxi(1, int(round(float(dmg) * m)))
+static func _offense_stat(eff: EffectiveStats, target: Combatant, attacker: Node = null) -> int:
+	## Buildings/bases take building_damage; units take attack.
+	if eff == null:
+		return 1
+	if _is_structure(target):
+		return maxi(1, eff.building_damage)
+	return maxi(1, _offense_stat(eff, target, attacker))
 
 
 static func _deal(attacker: Node, target: Combatant, eff: EffectiveStats, dmg: int, is_special: bool) -> int:
-	dmg = _scale_structure_damage(eff, target, dmg)
 	target.take_damage(dmg, is_special, attacker)
 	return dmg
 
@@ -157,7 +155,7 @@ static func _target_is_mounted(target: Combatant) -> bool:
 static func _cleave(attacker: Node, target: Combatant, eff: EffectiveStats, _ability: SpecialAbility, params: Dictionary) -> Dictionary:
 	var mult := float(params.get("damage_mult", 1.4))
 	var stun := float(params.get("stun_duration", 1.25))
-	var dmg := DamageFormula.physical_damage(eff.attack + _attack_bonus(attacker), target.get_defence(), mult)
+	var dmg := DamageFormula.physical_damage(_offense_stat(eff, target, attacker), target.get_defence(), mult)
 	dmg = _deal(attacker, target, eff, dmg, false)
 	target.apply_stun(stun)
 	return {"ok": true, "damage": dmg, "healed": 0, "notes": "Cleave + stun %.1fs" % stun, "is_special": false}
@@ -186,7 +184,7 @@ static func _parry_riposte(attacker: Node, target: Combatant, eff: EffectiveStat
 	var riposte_mult := float(params.get("riposte_mult", 1.25))
 	if attacker.has_method("apply_defence_bonus"):
 		attacker.apply_defence_bonus(def_bonus, buff_time)
-	var dmg := DamageFormula.physical_damage(eff.attack + _attack_bonus(attacker), target.get_defence(), riposte_mult)
+	var dmg := DamageFormula.physical_damage(_offense_stat(eff, target, attacker), target.get_defence(), riposte_mult)
 	dmg = _deal(attacker, target, eff, dmg, false)
 	return {"ok": true, "damage": dmg, "healed": 0, "notes": "Parry (+%d DEF) + Riposte" % def_bonus, "is_special": false}
 
@@ -195,7 +193,7 @@ static func _backstab(attacker: Node, target: Combatant, eff: EffectiveStats, _a
 	var mult := float(params.get("damage_mult", 1.75))
 	if target.is_stunned():
 		mult += float(params.get("stun_bonus", 0.35))
-	var dmg := DamageFormula.physical_damage(eff.attack + _attack_bonus(attacker), target.get_defence(), mult)
+	var dmg := DamageFormula.physical_damage(_offense_stat(eff, target, attacker), target.get_defence(), mult)
 	dmg = _deal(attacker, target, eff, dmg, false)
 	return {"ok": true, "damage": dmg, "healed": 0, "notes": "Backstab x%.2f" % mult, "is_special": false}
 
@@ -203,7 +201,7 @@ static func _backstab(attacker: Node, target: Combatant, eff: EffectiveStats, _a
 static func _stone_slam(attacker: Node, target: Combatant, eff: EffectiveStats, _ability: SpecialAbility, params: Dictionary) -> Dictionary:
 	var mult := float(params.get("damage_mult", 1.3))
 	var stun := float(params.get("stun_duration", 1.5))
-	var dmg := DamageFormula.physical_damage(eff.attack + _attack_bonus(attacker), target.get_defence(), mult)
+	var dmg := DamageFormula.physical_damage(_offense_stat(eff, target, attacker), target.get_defence(), mult)
 	dmg = _deal(attacker, target, eff, dmg, false)
 	target.apply_stun(stun)
 	return {"ok": true, "damage": dmg, "healed": 0, "notes": "Stone Slam stun %.1fs" % stun, "is_special": false}
@@ -213,7 +211,7 @@ static func _armor_break(attacker: Node, target: Combatant, eff: EffectiveStats,
 	var mult := float(params.get("damage_mult", 1.2))
 	var shred := int(params.get("defence_shred", 10))
 	var duration := float(params.get("shred_duration", 4.0))
-	var dmg := DamageFormula.physical_damage(eff.attack + _attack_bonus(attacker), target.get_defence(), mult)
+	var dmg := DamageFormula.physical_damage(_offense_stat(eff, target, attacker), target.get_defence(), mult)
 	dmg = _deal(attacker, target, eff, dmg, false)
 	target.apply_defence_penalty(shred, duration)
 	return {"ok": true, "damage": dmg, "healed": 0, "notes": "Armor Break -%d DEF" % shred, "is_special": false}
@@ -250,14 +248,14 @@ static func _spirit_blessing(attacker: Node, target: Combatant, eff: EffectiveSt
 static func _aimed_shot(attacker: Node, target: Combatant, eff: EffectiveStats, _ability: SpecialAbility, params: Dictionary) -> Dictionary:
 	var mult := float(params.get("damage_mult", 1.55))
 	var pierce := float(params.get("pierce", 0.25))
-	var dmg := DamageFormula.physical_damage(eff.attack + _attack_bonus(attacker), target.get_defence(), mult, pierce)
+	var dmg := DamageFormula.physical_damage(_offense_stat(eff, target, attacker), target.get_defence(), mult, pierce)
 	dmg = _deal(attacker, target, eff, dmg, false)
 	return {"ok": true, "damage": dmg, "healed": 0, "notes": "Aimed Shot", "is_special": false}
 
 
 static func _wolf_pounce(attacker: Node, target: Combatant, eff: EffectiveStats, _ability: SpecialAbility, params: Dictionary) -> Dictionary:
 	var mult := float(params.get("damage_mult", 1.5))
-	var dmg := DamageFormula.physical_damage(eff.attack + _attack_bonus(attacker), target.get_defence(), mult)
+	var dmg := DamageFormula.physical_damage(_offense_stat(eff, target, attacker), target.get_defence(), mult)
 	dmg = _deal(attacker, target, eff, dmg, false)
 	return {"ok": true, "damage": dmg, "healed": 0, "notes": "Wolf Pounce", "is_special": false}
 
@@ -265,8 +263,8 @@ static func _wolf_pounce(attacker: Node, target: Combatant, eff: EffectiveStats,
 static func _cannon_blast(attacker: Node, target: Combatant, eff: EffectiveStats, _ability: SpecialAbility, params: Dictionary) -> Dictionary:
 	var mult := float(params.get("damage_mult", 1.6))
 	var splash := float(params.get("splash_mult", 0.45))
-	var main := DamageFormula.physical_damage(eff.attack + _attack_bonus(attacker), target.get_defence(), mult)
-	var splash_dmg := DamageFormula.physical_damage(eff.attack + _attack_bonus(attacker), target.get_defence(), splash)
+	var main := DamageFormula.physical_damage(_offense_stat(eff, target, attacker), target.get_defence(), mult)
+	var splash_dmg := DamageFormula.physical_damage(_offense_stat(eff, target, attacker), target.get_defence(), splash)
 	var dealt := _deal(attacker, target, eff, main + splash_dmg, false)
 	return {
 		"ok": true,
@@ -288,7 +286,7 @@ static func _skewering_thrust(attacker: Node, target: Combatant, eff: EffectiveS
 	var mult := float(params.get("damage_mult", 1.25))
 	if _target_is_mounted(target):
 		mult += float(params.get("mounted_bonus", 0.5))
-	var dmg := DamageFormula.physical_damage(eff.attack + _attack_bonus(attacker), target.get_defence(), mult)
+	var dmg := DamageFormula.physical_damage(_offense_stat(eff, target, attacker), target.get_defence(), mult)
 	dmg = _deal(attacker, target, eff, dmg, false)
 	var note := "Skewer"
 	if _target_is_mounted(target):
@@ -331,14 +329,14 @@ static func _rampage(attacker: Node, target: Combatant, eff: EffectiveStats, _ab
 	var buff_time := float(params.get("buff_duration", 5.0))
 	if attacker.has_method("apply_attack_bonus"):
 		attacker.apply_attack_bonus(atk_buff, buff_time)
-	var dmg := DamageFormula.physical_damage(eff.attack + _attack_bonus(attacker), target.get_defence(), mult)
+	var dmg := DamageFormula.physical_damage(_offense_stat(eff, target, attacker), target.get_defence(), mult)
 	dmg = _deal(attacker, target, eff, dmg, false)
 	return {"ok": true, "damage": dmg, "healed": 0, "notes": "Rampage +%d ATK" % atk_buff, "is_special": false}
 
 
 static func _lance_charge(attacker: Node, target: Combatant, eff: EffectiveStats, _ability: SpecialAbility, params: Dictionary) -> Dictionary:
 	var mult := float(params.get("damage_mult", 1.9))
-	var dmg := DamageFormula.physical_damage(eff.attack + _attack_bonus(attacker), target.get_defence(), mult)
+	var dmg := DamageFormula.physical_damage(_offense_stat(eff, target, attacker), target.get_defence(), mult)
 	dmg = _deal(attacker, target, eff, dmg, false)
 	return {"ok": true, "damage": dmg, "healed": 0, "notes": "Lance Charge", "is_special": false}
 
