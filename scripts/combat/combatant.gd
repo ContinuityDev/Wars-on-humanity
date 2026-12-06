@@ -18,6 +18,12 @@ var stun_time: float = 0.0
 ## Temporary defence bonus from parry / buffs.
 var defence_bonus: int = 0
 var defence_bonus_time: float = 0.0
+## Temporary defence shred (armor break).
+var defence_penalty: int = 0
+var defence_penalty_time: float = 0.0
+## Temporary attack buff (rampage etc.).
+var attack_bonus: int = 0
+var attack_bonus_time: float = 0.0
 
 
 func _ready() -> void:
@@ -32,6 +38,14 @@ func _process(delta: float) -> void:
 		defence_bonus_time = maxf(0.0, defence_bonus_time - delta)
 		if defence_bonus_time <= 0.0:
 			defence_bonus = 0
+	if defence_penalty_time > 0.0:
+		defence_penalty_time = maxf(0.0, defence_penalty_time - delta)
+		if defence_penalty_time <= 0.0:
+			defence_penalty = 0
+	if attack_bonus_time > 0.0:
+		attack_bonus_time = maxf(0.0, attack_bonus_time - delta)
+		if attack_bonus_time <= 0.0:
+			attack_bonus = 0
 
 
 func is_stunned() -> bool:
@@ -39,11 +53,15 @@ func is_stunned() -> bool:
 
 
 func get_defence() -> int:
-	return defence + defence_bonus
+	return maxi(0, defence + defence_bonus - defence_penalty)
 
 
 func get_special_defence() -> int:
 	return special_defence
+
+
+func get_attack_bonus() -> int:
+	return attack_bonus
 
 
 func apply_stun(duration: float) -> void:
@@ -53,6 +71,16 @@ func apply_stun(duration: float) -> void:
 func apply_defence_bonus(amount: int, duration: float) -> void:
 	defence_bonus = amount
 	defence_bonus_time = duration
+
+
+func apply_defence_penalty(amount: int, duration: float) -> void:
+	defence_penalty = amount
+	defence_penalty_time = duration
+
+
+func apply_attack_bonus(amount: int, duration: float) -> void:
+	attack_bonus = amount
+	attack_bonus_time = duration
 
 
 func heal(amount: int) -> void:
@@ -82,4 +110,8 @@ func reset_combat() -> void:
 	stun_time = 0.0
 	defence_bonus = 0
 	defence_bonus_time = 0.0
+	defence_penalty = 0
+	defence_penalty_time = 0.0
+	attack_bonus = 0
+	attack_bonus_time = 0.0
 	hp_changed.emit(hp, max_hp)

@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="UnitStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/unit_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/special_ability.gd" id="2"]
+
+[sub_resource type="Resource" id="SpecialAbility_holy_mend"]
+script = ExtResource("2")
+ability_id = "holy_mend"
+display_name = "Holy Mend"
+description = "Heal self and the most wounded ally, then a holy smite."
+cooldown = 7.0
+power = 16.0
+params = {
+"heal": 35
+}
+
+[resource]
+script = ExtResource("1")
+unit_id = "cleric"
+display_name = "Cleric"
+max_hp = 100
+speed = 100.0
+attack_cooldown = 1.0
+cost = 90
+attack = 12
+defence = 8
+special_defence = 16
+is_ranged = false
+range_px = 90.0
+tags = PackedStringArray()
+special = SubResource("SpecialAbility_holy_mend")

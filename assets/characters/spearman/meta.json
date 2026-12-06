@@ -1,0 +1,289 @@
+{
+  "name": "spearman",
+  "source": "/agent/repos/tmp-3933626732fb742b/assets/source/spearman.png",
+  "frame_width": 289,
+  "frame_height": 233,
+  "columns": 4,
+  "rows": 4,
+  "animations": {
+    "idle": {
+      "frames": 4,
+      "loop": true,
+      "fps": 6
+    },
+    "run": {
+      "frames": 4,
+      "loop": true,
+      "fps": 10
+    },
+    "attack": {
+      "frames": 4,
+      "loop": false,
+      "fps": 10
+    },
+    "death": {
+      "frames": 4,
+      "loop": false,
+      "fps": 8
+    }
+  },
+  "frames": [
+    {
+      "animation": "idle",
+      "index": 0,
+      "row": 0,
+      "col": 0,
+      "content_w": 154,
+      "content_h": 214,
+      "source_bbox": [
+        88,
+        69,
+        241,
+        282
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "idle",
+      "index": 1,
+      "row": 0,
+      "col": 1,
+      "content_w": 162,
+      "content_h": 214,
+      "source_bbox": [
+        395,
+        69,
+        556,
+        282
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "idle",
+      "index": 2,
+      "row": 0,
+      "col": 2,
+      "content_w": 162,
+      "content_h": 211,
+      "source_bbox": [
+        707,
+        72,
+        868,
+        282
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "idle",
+      "index": 3,
+      "row": 0,
+      "col": 3,
+      "content_w": 165,
+      "content_h": 207,
+      "source_bbox": [
+        1018,
+        76,
+        1182,
+        282
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "run",
+      "index": 0,
+      "row": 1,
+      "col": 0,
+      "content_w": 189,
+      "content_h": 194,
+      "source_bbox": [
+        58,
+        386,
+        246,
+        579
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "run",
+      "index": 1,
+      "row": 1,
+      "col": 1,
+      "content_w": 145,
+      "content_h": 211,
+      "source_bbox": [
+        410,
+        384,
+        554,
+        594
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "run",
+      "index": 2,
+      "row": 1,
+      "col": 2,
+      "content_w": 175,
+      "content_h": 199,
+      "source_bbox": [
+        694,
+        385,
+        868,
+        583
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "run",
+      "index": 3,
+      "row": 1,
+      "col": 3,
+      "content_w": 191,
+      "content_h": 203,
+      "source_bbox": [
+        993,
+        387,
+        1183,
+        589
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "attack",
+      "index": 0,
+      "row": 2,
+      "col": 0,
+      "content_w": 167,
+      "content_h": 200,
+      "source_bbox": [
+        80,
+        697,
+        246,
+        896
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "attack",
+      "index": 1,
+      "row": 2,
+      "col": 1,
+      "content_w": 164,
+      "content_h": 225,
+      "source_bbox": [
+        398,
+        673,
+        561,
+        897
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "attack",
+      "index": 2,
+      "row": 2,
+      "col": 2,
+      "content_w": 255,
+      "content_h": 191,
+      "source_bbox": [
+        658,
+        706,
+        912,
+        896
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "attack",
+      "index": 3,
+      "row": 2,
+      "col": 3,
+      "content_w": 179,
+      "content_h": 196,
+      "source_bbox": [
+        1004,
+        702,
+        1182,
+        897
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "death",
+      "index": 0,
+      "row": 3,
+      "col": 0,
+      "content_w": 141,
+      "content_h": 192,
+      "source_bbox": [
+        80,
+        1012,
+        220,
+        1203
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "death",
+      "index": 1,
+      "row": 3,
+      "col": 1,
+      "content_w": 186,
+      "content_h": 164,
+      "source_bbox": [
+        351,
+        1038,
+        536,
+        1201
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "death",
+      "index": 2,
+      "row": 3,
+      "col": 2,
+      "content_w": 216,
+      "content_h": 124,
+      "source_bbox": [
+        626,
+        1080,
+        841,
+        1203
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "death",
+      "index": 3,
+      "row": 3,
+      "col": 3,
+      "content_w": 281,
+      "content_h": 92,
+      "source_bbox": [
+        922,
+        1111,
+        1202,
+        1202
+      ],
+      "empty": false,
+      "notes": ""
+    }
+  ],
+  "warnings": []
+}

@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="UnitStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/unit_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/special_ability.gd" id="2"]
+
+[sub_resource type="Resource" id="SpecialAbility_skewering_thrust"]
+script = ExtResource("2")
+ability_id = "skewering_thrust"
+display_name = "Skewering Thrust"
+description = "Long reach thrust; bonus vs mounted."
+cooldown = 6.0
+power = 0.0
+params = {
+"damage_mult": 1.25,
+"mounted_bonus": 0.5
+}
+
+[resource]
+script = ExtResource("1")
+unit_id = "spearman"
+display_name = "Spearman"
+max_hp = 110
+speed = 115.0
+attack_cooldown = 0.9
+cost = 85
+attack = 17
+defence = 11
+special_defence = 9
+is_ranged = false
+range_px = 120.0
+tags = PackedStringArray()
+special = SubResource("SpecialAbility_skewering_thrust")

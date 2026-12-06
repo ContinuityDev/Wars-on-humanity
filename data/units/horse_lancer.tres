@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="UnitStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/unit_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/special_ability.gd" id="2"]
+
+[sub_resource type="Resource" id="SpecialAbility_lance_charge"]
+script = ExtResource("2")
+ability_id = "lance_charge"
+display_name = "Lance Charge"
+description = "Devastating mounted charge (huge first strike)."
+cooldown = 6.5
+power = 0.0
+params = {
+"damage_mult": 1.9
+}
+
+[resource]
+script = ExtResource("1")
+unit_id = "horse_lancer"
+display_name = "Horse Lancer"
+max_hp = 110
+speed = 160.0
+attack_cooldown = 0.95
+cost = 105
+attack = 20
+defence = 9
+special_defence = 7
+is_ranged = false
+range_px = 100.0
+tags = PackedStringArray("mounted")
+special = SubResource("SpecialAbility_lance_charge")

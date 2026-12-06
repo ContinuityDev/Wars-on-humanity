@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="UnitStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/unit_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/special_ability.gd" id="2"]
+
+[sub_resource type="Resource" id="SpecialAbility_armor_break"]
+script = ExtResource("2")
+ability_id = "armor_break"
+display_name = "Armor Break"
+description = "Heavy swing that shreds armour for a few seconds."
+cooldown = 7.0
+power = 0.0
+params = {
+"damage_mult": 1.2,
+"defence_shred": 10,
+"shred_duration": 4.0
+}
+
+[resource]
+script = ExtResource("1")
+unit_id = "hammer_soldier"
+display_name = "Hammer Soldier"
+max_hp = 150
+speed = 75.0
+attack_cooldown = 1.2
+cost = 110
+attack = 24
+defence = 16
+special_defence = 8
+is_ranged = false
+range_px = 75.0
+tags = PackedStringArray()
+special = SubResource("SpecialAbility_armor_break")

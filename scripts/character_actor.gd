@@ -35,6 +35,12 @@ func _ready() -> void:
 	_refresh_first_hit_state()
 	_refresh_hud()
 	_refresh_select_visual()
+	if stat_panel:
+		stat_panel.visible = _selected
+	if cooldown_label:
+		cooldown_label.visible = _selected
+	if name_label:
+		name_label.visible = _selected
 	hp_changed.connect(_on_hp_changed)
 	damaged.connect(_on_damaged)
 
@@ -53,6 +59,12 @@ func get_effective() -> EffectiveStats:
 func set_selected(value: bool) -> void:
 	_selected = value
 	_refresh_select_visual()
+	if stat_panel:
+		stat_panel.visible = value
+	if cooldown_label:
+		cooldown_label.visible = value
+	if name_label:
+		name_label.visible = value
 	selected_changed.emit(value)
 
 

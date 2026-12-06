@@ -1,0 +1,289 @@
+{
+  "name": "crystal_wizard",
+  "source": "/agent/repos/tmp-3933626732fb742b/assets/source/crystal_wizard.png",
+  "frame_width": 266,
+  "frame_height": 249,
+  "columns": 4,
+  "rows": 4,
+  "animations": {
+    "idle": {
+      "frames": 4,
+      "loop": true,
+      "fps": 6
+    },
+    "run": {
+      "frames": 4,
+      "loop": true,
+      "fps": 10
+    },
+    "attack": {
+      "frames": 4,
+      "loop": false,
+      "fps": 10
+    },
+    "death": {
+      "frames": 4,
+      "loop": false,
+      "fps": 8
+    }
+  },
+  "frames": [
+    {
+      "animation": "idle",
+      "index": 0,
+      "row": 0,
+      "col": 0,
+      "content_w": 171,
+      "content_h": 224,
+      "source_bbox": [
+        75,
+        57,
+        245,
+        280
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "idle",
+      "index": 1,
+      "row": 0,
+      "col": 1,
+      "content_w": 175,
+      "content_h": 228,
+      "source_bbox": [
+        384,
+        53,
+        558,
+        280
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "idle",
+      "index": 2,
+      "row": 0,
+      "col": 2,
+      "content_w": 172,
+      "content_h": 224,
+      "source_bbox": [
+        689,
+        57,
+        860,
+        280
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "idle",
+      "index": 3,
+      "row": 0,
+      "col": 3,
+      "content_w": 174,
+      "content_h": 221,
+      "source_bbox": [
+        997,
+        60,
+        1170,
+        280
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "run",
+      "index": 0,
+      "row": 1,
+      "col": 0,
+      "content_w": 180,
+      "content_h": 217,
+      "source_bbox": [
+        64,
+        368,
+        243,
+        584
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "run",
+      "index": 1,
+      "row": 1,
+      "col": 1,
+      "content_w": 169,
+      "content_h": 227,
+      "source_bbox": [
+        379,
+        365,
+        547,
+        591
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "run",
+      "index": 2,
+      "row": 1,
+      "col": 2,
+      "content_w": 176,
+      "content_h": 213,
+      "source_bbox": [
+        679,
+        368,
+        854,
+        580
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "run",
+      "index": 3,
+      "row": 1,
+      "col": 3,
+      "content_w": 191,
+      "content_h": 217,
+      "source_bbox": [
+        981,
+        368,
+        1171,
+        584
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "attack",
+      "index": 0,
+      "row": 2,
+      "col": 0,
+      "content_w": 156,
+      "content_h": 227,
+      "source_bbox": [
+        64,
+        671,
+        219,
+        897
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "attack",
+      "index": 1,
+      "row": 2,
+      "col": 1,
+      "content_w": 196,
+      "content_h": 241,
+      "source_bbox": [
+        365,
+        660,
+        560,
+        900
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "attack",
+      "index": 2,
+      "row": 2,
+      "col": 2,
+      "content_w": 243,
+      "content_h": 211,
+      "source_bbox": [
+        648,
+        690,
+        890,
+        900
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "attack",
+      "index": 3,
+      "row": 2,
+      "col": 3,
+      "content_w": 174,
+      "content_h": 214,
+      "source_bbox": [
+        988,
+        687,
+        1161,
+        900
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "death",
+      "index": 0,
+      "row": 3,
+      "col": 0,
+      "content_w": 158,
+      "content_h": 209,
+      "source_bbox": [
+        51,
+        995,
+        208,
+        1203
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "death",
+      "index": 1,
+      "row": 3,
+      "col": 1,
+      "content_w": 166,
+      "content_h": 185,
+      "source_bbox": [
+        349,
+        1018,
+        514,
+        1202
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "death",
+      "index": 2,
+      "row": 3,
+      "col": 2,
+      "content_w": 193,
+      "content_h": 146,
+      "source_bbox": [
+        627,
+        1063,
+        819,
+        1208
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "death",
+      "index": 3,
+      "row": 3,
+      "col": 3,
+      "content_w": 258,
+      "content_h": 98,
+      "source_bbox": [
+        933,
+        1104,
+        1190,
+        1201
+      ],
+      "empty": false,
+      "notes": ""
+    }
+  ],
+  "warnings": []
+}

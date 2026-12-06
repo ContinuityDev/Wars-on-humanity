@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="UnitStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/unit_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/special_ability.gd" id="2"]
+
+[sub_resource type="Resource" id="SpecialAbility_cannon_blast"]
+script = ExtResource("2")
+ability_id = "cannon_blast"
+display_name = "Cannon Blast"
+description = "Slow blast with splash damage."
+cooldown = 8.0
+power = 0.0
+params = {
+"damage_mult": 1.6,
+"splash_mult": 0.45
+}
+
+[resource]
+script = ExtResource("1")
+unit_id = "hand_cannoneer"
+display_name = "Hand Cannoneer"
+max_hp = 95
+speed = 70.0
+attack_cooldown = 1.6
+cost = 115
+attack = 28
+defence = 8
+special_defence = 6
+is_ranged = true
+range_px = 300.0
+tags = PackedStringArray()
+special = SubResource("SpecialAbility_cannon_blast")

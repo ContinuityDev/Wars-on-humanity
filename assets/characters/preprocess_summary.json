@@ -1,9 +1,39 @@
 {
   "characters": [
     {
+      "name": "bow_archer",
+      "frame_width": 278,
+      "frame_height": 234,
+      "warnings": []
+    },
+    {
+      "name": "cleaver_brute",
+      "frame_width": 307,
+      "frame_height": 277,
+      "warnings": []
+    },
+    {
+      "name": "cleric",
+      "frame_width": 304,
+      "frame_height": 256,
+      "warnings": []
+    },
+    {
       "name": "crossbow_archer",
       "frame_width": 281,
       "frame_height": 229,
+      "warnings": []
+    },
+    {
+      "name": "crystal_wizard",
+      "frame_width": 266,
+      "frame_height": 249,
+      "warnings": []
+    },
+    {
+      "name": "dagger_rogue",
+      "frame_width": 287,
+      "frame_height": 237,
       "warnings": []
     },
     {
@@ -13,9 +43,51 @@
       "warnings": []
     },
     {
+      "name": "feathered_shaman",
+      "frame_width": 284,
+      "frame_height": 243,
+      "warnings": []
+    },
+    {
+      "name": "goblin_wolf_rider",
+      "frame_width": 279,
+      "frame_height": 253,
+      "warnings": []
+    },
+    {
+      "name": "hammer_soldier",
+      "frame_width": 279,
+      "frame_height": 267,
+      "warnings": []
+    },
+    {
+      "name": "hand_cannoneer",
+      "frame_width": 312,
+      "frame_height": 248,
+      "warnings": []
+    },
+    {
+      "name": "horse_lancer",
+      "frame_width": 316,
+      "frame_height": 270,
+      "warnings": []
+    },
+    {
       "name": "skeleton_scythe",
       "frame_width": 331,
       "frame_height": 249,
+      "warnings": []
+    },
+    {
+      "name": "spearman",
+      "frame_width": 289,
+      "frame_height": 233,
+      "warnings": []
+    },
+    {
+      "name": "stone_golem",
+      "frame_width": 273,
+      "frame_height": 228,
       "warnings": []
     },
     {

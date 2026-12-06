@@ -16,6 +16,18 @@ DISPLAY = {
     "skeleton_scythe": "SkeletonScythe",
     "crossbow_archer": "CrossbowArcher",
     "swordswoman": "Swordswoman",
+    "dagger_rogue": "DaggerRogue",
+    "stone_golem": "StoneGolem",
+    "hammer_soldier": "HammerSoldier",
+    "feathered_shaman": "FeatheredShaman",
+    "bow_archer": "BowArcher",
+    "goblin_wolf_rider": "GoblinWolfRider",
+    "hand_cannoneer": "HandCannoneer",
+    "crystal_wizard": "CrystalWizard",
+    "spearman": "Spearman",
+    "cleric": "Cleric",
+    "cleaver_brute": "CleaverBrute",
+    "horse_lancer": "HorseLancer",
 }
 
 FPS = {
@@ -130,6 +142,14 @@ sprite_frames = ExtResource("1")
 animation = &"idle"
 autoplay = "idle"
 centered = true
+
+[node name="SelectRing" type="ColorRect" parent="."]
+visible = false
+offset_left = -48.0
+offset_top = -8.0
+offset_right = 48.0
+offset_bottom = 4.0
+color = Color(0.95, 0.85, 0.35, 0.55)
 
 [node name="HUD" type="Node2D" parent="."]
 position = Vector2(0, 118)

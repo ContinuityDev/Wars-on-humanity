@@ -13,8 +13,13 @@ var speed: float = 120.0
 var attack_cooldown: float = 1.0
 var cost: int = 100
 var is_ranged: bool = false
+var tags: PackedStringArray = []
 var special: SpecialAbility
 var passives: Array[ItemData] = []
+
+
+func has_tag(tag: String) -> bool:
+	return tag in tags
 
 
 static func compute(base: UnitStats, equipped: Array) -> EffectiveStats:
@@ -24,6 +29,7 @@ static func compute(base: UnitStats, equipped: Array) -> EffectiveStats:
 	e.unit_id = base.unit_id
 	e.display_name = base.display_name
 	e.is_ranged = base.is_ranged
+	e.tags = base.tags.duplicate()
 	e.special = base.special
 
 	var flat := {

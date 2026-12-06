@@ -25,6 +25,8 @@ extends Resource
 @export_group("Range")
 @export var is_ranged: bool = false
 @export var range_px: float = 80.0
+## Free-form tags for combat rules (e.g. "mounted").
+@export var tags: PackedStringArray = []
 
 @export_group("Special")
 @export var special: SpecialAbility

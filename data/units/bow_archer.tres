@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="UnitStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/unit_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/special_ability.gd" id="2"]
+
+[sub_resource type="Resource" id="SpecialAbility_aimed_shot"]
+script = ExtResource("2")
+ability_id = "aimed_shot"
+display_name = "Aimed Shot"
+description = "Powerful arrow with light armour pierce."
+cooldown = 5.5
+power = 0.0
+params = {
+"damage_mult": 1.55,
+"pierce": 0.25
+}
+
+[resource]
+script = ExtResource("1")
+unit_id = "bow_archer"
+display_name = "Bow Archer"
+max_hp = 70
+speed = 115.0
+attack_cooldown = 1.0
+cost = 75
+attack = 17
+defence = 4
+special_defence = 6
+is_ranged = true
+range_px = 360.0
+tags = PackedStringArray()
+special = SubResource("SpecialAbility_aimed_shot")

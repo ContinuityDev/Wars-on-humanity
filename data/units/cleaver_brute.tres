@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="UnitStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/unit_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/special_ability.gd" id="2"]
+
+[sub_resource type="Resource" id="SpecialAbility_rampage"]
+script = ExtResource("2")
+ability_id = "rampage"
+display_name = "Rampage"
+description = "Brutal cleave that also buffs own attack."
+cooldown = 7.5
+power = 0.0
+params = {
+"damage_mult": 1.45,
+"attack_buff": 8,
+"buff_duration": 5.0
+}
+
+[resource]
+script = ExtResource("1")
+unit_id = "cleaver_brute"
+display_name = "Cleaver Brute"
+max_hp = 200
+speed = 70.0
+attack_cooldown = 1.25
+cost = 130
+attack = 26
+defence = 14
+special_defence = 7
+is_ranged = false
+range_px = 80.0
+tags = PackedStringArray()
+special = SubResource("SpecialAbility_rampage")

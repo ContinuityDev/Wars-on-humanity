@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="UnitStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/unit_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/special_ability.gd" id="2"]
+
+[sub_resource type="Resource" id="SpecialAbility_spirit_blessing"]
+script = ExtResource("2")
+ability_id = "spirit_blessing"
+display_name = "Spirit Blessing"
+description = "Heal and ATK-buff allies, then a light spirit poke."
+cooldown = 7.5
+power = 18.0
+params = {
+"heal": 28,
+"attack_buff": 4,
+"buff_duration": 4.0
+}
+
+[resource]
+script = ExtResource("1")
+unit_id = "feathered_shaman"
+display_name = "Feathered Shaman"
+max_hp = 85
+speed = 100.0
+attack_cooldown = 1.1
+cost = 95
+attack = 10
+defence = 6
+special_defence = 14
+is_ranged = true
+range_px = 260.0
+tags = PackedStringArray()
+special = SubResource("SpecialAbility_spirit_blessing")

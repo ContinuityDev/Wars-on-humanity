@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="UnitStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/unit_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/special_ability.gd" id="2"]
+
+[sub_resource type="Resource" id="SpecialAbility_wolf_pounce"]
+script = ExtResource("2")
+ability_id = "wolf_pounce"
+display_name = "Wolf Pounce"
+description = "Mounted leap strike."
+cooldown = 5.0
+power = 0.0
+params = {
+"damage_mult": 1.5
+}
+
+[resource]
+script = ExtResource("1")
+unit_id = "goblin_wolf_rider"
+display_name = "Goblin Wolf Rider"
+max_hp = 85
+speed = 175.0
+attack_cooldown = 0.65
+cost = 55
+attack = 16
+defence = 5
+special_defence = 5
+is_ranged = false
+range_px = 85.0
+tags = PackedStringArray("mounted")
+special = SubResource("SpecialAbility_wolf_pounce")

@@ -1,11 +1,23 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/main_demo.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/characters/DwarfAxe.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://scenes/characters/SkeletonScythe.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://scenes/characters/CrossbowArcher.tscn" id="4"]
 [ext_resource type="PackedScene" path="res://scenes/characters/Swordswoman.tscn" id="5"]
-[ext_resource type="PackedScene" path="res://scenes/target_dummy.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://scenes/characters/DaggerRogue.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://scenes/characters/StoneGolem.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://scenes/characters/HammerSoldier.tscn" id="8"]
+[ext_resource type="PackedScene" path="res://scenes/characters/FeatheredShaman.tscn" id="9"]
+[ext_resource type="PackedScene" path="res://scenes/characters/BowArcher.tscn" id="10"]
+[ext_resource type="PackedScene" path="res://scenes/characters/GoblinWolfRider.tscn" id="11"]
+[ext_resource type="PackedScene" path="res://scenes/characters/HandCannoneer.tscn" id="12"]
+[ext_resource type="PackedScene" path="res://scenes/characters/CrystalWizard.tscn" id="13"]
+[ext_resource type="PackedScene" path="res://scenes/characters/Spearman.tscn" id="14"]
+[ext_resource type="PackedScene" path="res://scenes/characters/Cleric.tscn" id="15"]
+[ext_resource type="PackedScene" path="res://scenes/characters/CleaverBrute.tscn" id="16"]
+[ext_resource type="PackedScene" path="res://scenes/characters/HorseLancer.tscn" id="17"]
+[ext_resource type="PackedScene" path="res://scenes/target_dummy.tscn" id="18"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1")
@@ -26,7 +38,7 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -250.0
+offset_top = -280.0
 grow_horizontal = 2
 grow_vertical = 0
 color = Color(0.22, 0.28, 0.24, 1)
@@ -36,64 +48,111 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -252.0
-offset_bottom = -250.0
+offset_top = -282.0
+offset_bottom = -280.0
 grow_horizontal = 2
 grow_vertical = 0
 color = Color(0.35, 0.42, 0.36, 1)
 
 [node name="Characters" type="Node2D" parent="."]
-position = Vector2(0, 390)
 
 [node name="DwarfAxe" parent="Characters" instance=ExtResource("2")]
-position = Vector2(150, 0)
-scale = Vector2(0.68, 0.68)
+position = Vector2(470, 290)
+scale = Vector2(0.34, 0.34)
 
 [node name="SkeletonScythe" parent="Characters" instance=ExtResource("3")]
-position = Vector2(380, 0)
-scale = Vector2(0.68, 0.68)
+position = Vector2(562, 290)
+scale = Vector2(0.34, 0.34)
 
 [node name="CrossbowArcher" parent="Characters" instance=ExtResource("4")]
-position = Vector2(610, 0)
-scale = Vector2(0.74, 0.74)
+position = Vector2(654, 290)
+scale = Vector2(0.34, 0.34)
 
 [node name="Swordswoman" parent="Characters" instance=ExtResource("5")]
-position = Vector2(840, 0)
-scale = Vector2(0.68, 0.68)
+position = Vector2(746, 290)
+scale = Vector2(0.34, 0.34)
 
-[node name="TargetDummy" parent="." instance=ExtResource("6")]
-position = Vector2(1120, 390)
+[node name="DaggerRogue" parent="Characters" instance=ExtResource("6")]
+position = Vector2(838, 290)
+scale = Vector2(0.34, 0.34)
+
+[node name="StoneGolem" parent="Characters" instance=ExtResource("7")]
+position = Vector2(930, 290)
+scale = Vector2(0.34, 0.34)
+
+[node name="HammerSoldier" parent="Characters" instance=ExtResource("8")]
+position = Vector2(1022, 290)
+scale = Vector2(0.34, 0.34)
+
+[node name="FeatheredShaman" parent="Characters" instance=ExtResource("9")]
+position = Vector2(1114, 290)
+scale = Vector2(0.34, 0.34)
+
+[node name="BowArcher" parent="Characters" instance=ExtResource("10")]
+position = Vector2(470, 520)
+scale = Vector2(0.34, 0.34)
+
+[node name="GoblinWolfRider" parent="Characters" instance=ExtResource("11")]
+position = Vector2(562, 520)
+scale = Vector2(0.34, 0.34)
+
+[node name="HandCannoneer" parent="Characters" instance=ExtResource("12")]
+position = Vector2(654, 520)
+scale = Vector2(0.34, 0.34)
+
+[node name="CrystalWizard" parent="Characters" instance=ExtResource("13")]
+position = Vector2(746, 520)
+scale = Vector2(0.34, 0.34)
+
+[node name="Spearman" parent="Characters" instance=ExtResource("14")]
+position = Vector2(838, 520)
+scale = Vector2(0.34, 0.34)
+
+[node name="Cleric" parent="Characters" instance=ExtResource("15")]
+position = Vector2(930, 520)
+scale = Vector2(0.34, 0.34)
+
+[node name="CleaverBrute" parent="Characters" instance=ExtResource("16")]
+position = Vector2(1022, 520)
+scale = Vector2(0.34, 0.34)
+
+[node name="HorseLancer" parent="Characters" instance=ExtResource("17")]
+position = Vector2(1114, 520)
+scale = Vector2(0.34, 0.34)
+
+[node name="TargetDummy" parent="." instance=ExtResource("18")]
+position = Vector2(1210, 400)
 
 [node name="UI" type="CanvasLayer" parent="."]
 
 [node name="Title" type="Label" parent="UI"]
 offset_left = 16.0
-offset_top = 6.0
+offset_top = 4.0
 offset_right = 520.0
-offset_bottom = 34.0
+offset_bottom = 30.0
 theme_override_colors/font_color = Color(0.95, 0.96, 0.98, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
 theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 22
-text = "Pixel Character Sprites"
+theme_override_font_sizes/font_size = 20
+text = "Pixel Character Sprites — 16 units"
 
 [node name="Instructions" type="Label" parent="UI"]
 offset_left = 16.0
-offset_top = 34.0
+offset_top = 30.0
 offset_right = 700.0
-offset_bottom = 78.0
+offset_bottom = 72.0
 theme_override_colors/font_color = Color(0.82, 0.86, 0.9, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
 theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 12
-text = "1-4 anims  F flip  A basic(+dummy hitback)  Q special  R reset
-Tab select unit  F1-F10 toggle item  U unequip  click unit"
+theme_override_font_sizes/font_size = 11
+text = "1-4 anims  F flip  A basic(+hitback)  Q special  R reset
+Tab/click select  F1-F10 equip  U unequip"
 
 [node name="StatusLabel" type="Label" parent="UI"]
 offset_left = 16.0
-offset_top = 78.0
+offset_top = 72.0
 offset_right = 700.0
-offset_bottom = 100.0
+offset_bottom = 94.0
 theme_override_colors/font_color = Color(0.7, 0.9, 0.75, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
 theme_override_constants/outline_size = 3
@@ -102,14 +161,14 @@ text = "Status"
 
 [node name="EquipPanel" type="Control" parent="UI"]
 offset_left = 16.0
-offset_top = 104.0
+offset_top = 96.0
 offset_right = 440.0
-offset_bottom = 340.0
+offset_bottom = 360.0
 
 [node name="Bg" type="ColorRect" parent="UI/EquipPanel"]
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0.08, 0.1, 0.13, 0.88)
+color = Color(0.08, 0.1, 0.13, 0.9)
 
 [node name="Title" type="Label" parent="UI/EquipPanel"]
 offset_left = 10.0
@@ -124,36 +183,36 @@ text = "Equip"
 offset_left = 10.0
 offset_top = 28.0
 offset_right = 410.0
-offset_bottom = 108.0
+offset_bottom = 120.0
 theme_override_colors/font_color = Color(0.85, 0.88, 0.92, 1)
 theme_override_font_sizes/font_size = 11
 text = "Slots"
 
 [node name="Bag" type="Label" parent="UI/EquipPanel"]
 offset_left = 10.0
-offset_top = 108.0
+offset_top = 120.0
 offset_right = 420.0
-offset_bottom = 300.0
+offset_bottom = 320.0
 theme_override_colors/font_color = Color(0.78, 0.84, 0.9, 1)
 theme_override_font_sizes/font_size = 11
 text = "Bag"
 
 [node name="Hint" type="Label" parent="UI/EquipPanel"]
 offset_left = 10.0
-offset_top = 300.0
+offset_top = 320.0
 offset_right = 420.0
-offset_bottom = 320.0
+offset_bottom = 350.0
 theme_override_colors/font_color = Color(0.65, 0.75, 0.7, 1)
 theme_override_font_sizes/font_size = 10
 text = "Hint"
 
 [node name="CombatLog" type="Label" parent="UI"]
 offset_left = 760.0
-offset_top = 8.0
+offset_top = 4.0
 offset_right = 1264.0
-offset_bottom = 240.0
+offset_bottom = 200.0
 theme_override_colors/font_color = Color(0.78, 0.84, 0.9, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
 theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 10
 text = "Combat log"

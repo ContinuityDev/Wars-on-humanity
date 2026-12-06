@@ -1,0 +1,289 @@
+{
+  "name": "cleaver_brute",
+  "source": "/agent/repos/tmp-3933626732fb742b/assets/source/cleaver_brute.png",
+  "frame_width": 307,
+  "frame_height": 277,
+  "columns": 4,
+  "rows": 4,
+  "animations": {
+    "idle": {
+      "frames": 4,
+      "loop": true,
+      "fps": 6
+    },
+    "run": {
+      "frames": 4,
+      "loop": true,
+      "fps": 10
+    },
+    "attack": {
+      "frames": 4,
+      "loop": false,
+      "fps": 10
+    },
+    "death": {
+      "frames": 4,
+      "loop": false,
+      "fps": 8
+    }
+  },
+  "frames": [
+    {
+      "animation": "idle",
+      "index": 0,
+      "row": 0,
+      "col": 0,
+      "content_w": 150,
+      "content_h": 249,
+      "source_bbox": [
+        88,
+        32,
+        237,
+        280
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "idle",
+      "index": 1,
+      "row": 0,
+      "col": 1,
+      "content_w": 159,
+      "content_h": 249,
+      "source_bbox": [
+        395,
+        32,
+        553,
+        280
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "idle",
+      "index": 2,
+      "row": 0,
+      "col": 2,
+      "content_w": 152,
+      "content_h": 247,
+      "source_bbox": [
+        702,
+        34,
+        853,
+        280
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "idle",
+      "index": 3,
+      "row": 0,
+      "col": 3,
+      "content_w": 154,
+      "content_h": 239,
+      "source_bbox": [
+        1009,
+        42,
+        1162,
+        280
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "run",
+      "index": 0,
+      "row": 1,
+      "col": 0,
+      "content_w": 183,
+      "content_h": 234,
+      "source_bbox": [
+        61,
+        347,
+        243,
+        580
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "run",
+      "index": 1,
+      "row": 1,
+      "col": 1,
+      "content_w": 142,
+      "content_h": 242,
+      "source_bbox": [
+        403,
+        352,
+        544,
+        593
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "run",
+      "index": 2,
+      "row": 1,
+      "col": 2,
+      "content_w": 154,
+      "content_h": 229,
+      "source_bbox": [
+        690,
+        352,
+        843,
+        580
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "run",
+      "index": 3,
+      "row": 1,
+      "col": 3,
+      "content_w": 182,
+      "content_h": 239,
+      "source_bbox": [
+        981,
+        355,
+        1162,
+        593
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "attack",
+      "index": 0,
+      "row": 2,
+      "col": 0,
+      "content_w": 159,
+      "content_h": 242,
+      "source_bbox": [
+        77,
+        656,
+        235,
+        897
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "attack",
+      "index": 1,
+      "row": 2,
+      "col": 1,
+      "content_w": 172,
+      "content_h": 269,
+      "source_bbox": [
+        398,
+        629,
+        569,
+        897
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "attack",
+      "index": 2,
+      "row": 2,
+      "col": 2,
+      "content_w": 266,
+      "content_h": 208,
+      "source_bbox": [
+        655,
+        690,
+        920,
+        897
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "attack",
+      "index": 3,
+      "row": 2,
+      "col": 3,
+      "content_w": 161,
+      "content_h": 236,
+      "source_bbox": [
+        998,
+        662,
+        1158,
+        897
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "death",
+      "index": 0,
+      "row": 3,
+      "col": 0,
+      "content_w": 151,
+      "content_h": 223,
+      "source_bbox": [
+        72,
+        979,
+        222,
+        1201
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "death",
+      "index": 1,
+      "row": 3,
+      "col": 1,
+      "content_w": 174,
+      "content_h": 192,
+      "source_bbox": [
+        359,
+        1010,
+        532,
+        1201
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "death",
+      "index": 2,
+      "row": 3,
+      "col": 2,
+      "content_w": 212,
+      "content_h": 135,
+      "source_bbox": [
+        622,
+        1069,
+        833,
+        1203
+      ],
+      "empty": false,
+      "notes": ""
+    },
+    {
+      "animation": "death",
+      "index": 3,
+      "row": 3,
+      "col": 3,
+      "content_w": 299,
+      "content_h": 107,
+      "source_bbox": [
+        921,
+        1098,
+        1219,
+        1204
+      ],
+      "empty": false,
+      "notes": ""
+    }
+  ],
+  "warnings": []
+}
