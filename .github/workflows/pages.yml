@@ -1,0 +1,83 @@
+name: Deploy Godot Web to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache Godot binary + templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            .godot-ci/Godot_v${{ env.GODOT_VERSION }}-stable_linux.x86_64
+            .godot-ci/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-linux-templates-v1
+
+      - name: Download Godot + export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p .godot-ci
+          curl -fsSL -o .godot-ci/godot.zip \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -o .godot-ci/godot.zip -d .godot-ci
+          chmod +x ".godot-ci/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          curl -fsSL -o .godot-ci/templates.tpz \
+            "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          mkdir -p .godot-ci/export_templates
+          unzip -o .godot-ci/templates.tpz -d .godot-ci/templates_unpack
+          cp -a .godot-ci/templates_unpack/templates/* .godot-ci/export_templates/
+
+      - name: Install export templates for Godot
+        run: |
+          set -euo pipefail
+          TEMPLATE_HOME="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$TEMPLATE_HOME"
+          cp -a .godot-ci/export_templates/* "$TEMPLATE_HOME/"
+          test -f "$TEMPLATE_HOME/web_nothreads_release.zip"
+
+      - name: Export Web release
+        run: |
+          set -euo pipefail
+          GODOT="./.godot-ci/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          mkdir -p build/web
+          "$GODOT" --headless --path . --import --quit-after 120 || true
+          "$GODOT" --headless --path . --export-release "Web" build/web/index.html
+          test -f build/web/index.html
+          touch build/web/.nojekyll
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: export
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

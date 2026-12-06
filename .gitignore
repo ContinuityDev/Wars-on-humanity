@@ -1,8 +1,11 @@
 # Godot 4
 .godot/
 *.translation
-export_presets.cfg
 .import/
+
+# Local / CI scratch (Pages artifact is built in CI)
+/build/
+.godot-ci/
 
 # Python
 __pycache__/

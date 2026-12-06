@@ -229,9 +229,99 @@ text = "Hint"
 offset_left = 760.0
 offset_top = 4.0
 offset_right = 1264.0
-offset_bottom = 200.0
+offset_bottom = 160.0
 theme_override_colors/font_color = Color(0.78, 0.84, 0.9, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 10
 text = "Combat log"
+
+[node name="ControlsHint" type="PanelContainer" parent="UI"]
+offset_left = 760.0
+offset_top = 540.0
+offset_right = 1264.0
+offset_bottom = 708.0
+
+[node name="VBox" type="VBoxContainer" parent="UI/ControlsHint"]
+theme_override_constants/separation = 4
+
+[node name="HintTitle" type="Label" parent="UI/ControlsHint/VBox"]
+theme_override_colors/font_color = Color(0.95, 0.9, 0.7, 1)
+theme_override_font_sizes/font_size = 12
+text = "Browser controls — click units · bag icons · buttons below (keys also work)"
+
+[node name="HintKeys" type="Label" parent="UI/ControlsHint/VBox"]
+theme_override_colors/font_color = Color(0.78, 0.84, 0.9, 1)
+theme_override_font_sizes/font_size = 10
+autowrap_mode = 3
+text = "1–4 anim · F flip · A basic · Q special · R reset · Tab next · Z/X bag category · [ ] page · E equip/use · U unequip"
+
+[node name="ButtonRow" type="HBoxContainer" parent="UI/ControlsHint/VBox"]
+theme_override_constants/separation = 4
+
+[node name="BtnIdle" type="Button" parent="UI/ControlsHint/VBox/ButtonRow"]
+custom_minimum_size = Vector2(56, 28)
+text = "Idle"
+
+[node name="BtnRun" type="Button" parent="UI/ControlsHint/VBox/ButtonRow"]
+custom_minimum_size = Vector2(56, 28)
+text = "Run"
+
+[node name="BtnAtkAnim" type="Button" parent="UI/ControlsHint/VBox/ButtonRow"]
+custom_minimum_size = Vector2(64, 28)
+text = "AtkAnim"
+
+[node name="BtnDeath" type="Button" parent="UI/ControlsHint/VBox/ButtonRow"]
+custom_minimum_size = Vector2(56, 28)
+text = "Death"
+
+[node name="BtnFlip" type="Button" parent="UI/ControlsHint/VBox/ButtonRow"]
+custom_minimum_size = Vector2(48, 28)
+text = "Flip"
+
+[node name="BtnBasic" type="Button" parent="UI/ControlsHint/VBox/ButtonRow"]
+custom_minimum_size = Vector2(64, 28)
+text = "Basic"
+
+[node name="BtnSpecial" type="Button" parent="UI/ControlsHint/VBox/ButtonRow"]
+custom_minimum_size = Vector2(64, 28)
+text = "Special"
+
+[node name="BtnReset" type="Button" parent="UI/ControlsHint/VBox/ButtonRow"]
+custom_minimum_size = Vector2(56, 28)
+text = "Reset"
+
+[node name="ButtonRow2" type="HBoxContainer" parent="UI/ControlsHint/VBox"]
+theme_override_constants/separation = 4
+
+[node name="BtnNextUnit" type="Button" parent="UI/ControlsHint/VBox/ButtonRow2"]
+custom_minimum_size = Vector2(72, 28)
+text = "Next unit"
+
+[node name="BtnCatEquip" type="Button" parent="UI/ControlsHint/VBox/ButtonRow2"]
+custom_minimum_size = Vector2(64, 28)
+text = "Gear"
+
+[node name="BtnCatCons" type="Button" parent="UI/ControlsHint/VBox/ButtonRow2"]
+custom_minimum_size = Vector2(72, 28)
+text = "Consume"
+
+[node name="BtnCatMat" type="Button" parent="UI/ControlsHint/VBox/ButtonRow2"]
+custom_minimum_size = Vector2(56, 28)
+text = "Mats"
+
+[node name="BtnPrevPage" type="Button" parent="UI/ControlsHint/VBox/ButtonRow2"]
+custom_minimum_size = Vector2(40, 28)
+text = "["
+
+[node name="BtnNextPage" type="Button" parent="UI/ControlsHint/VBox/ButtonRow2"]
+custom_minimum_size = Vector2(40, 28)
+text = "]"
+
+[node name="BtnUse" type="Button" parent="UI/ControlsHint/VBox/ButtonRow2"]
+custom_minimum_size = Vector2(72, 28)
+text = "Equip/Use"
+
+[node name="BtnUnequip" type="Button" parent="UI/ControlsHint/VBox/ButtonRow2"]
+custom_minimum_size = Vector2(64, 28)
+text = "Unequip"

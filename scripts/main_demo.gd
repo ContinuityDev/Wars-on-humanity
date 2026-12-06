@@ -30,6 +30,7 @@ var _icon_buttons: Array[Button] = []
 func _ready() -> void:
 	_all_items = ItemCatalog.load_all()
 	_build_bag_buttons()
+	_wire_onscreen_controls()
 	for child in characters_root.get_children():
 		_units.append(child)
 		if child.has_signal("equipment_changed"):
@@ -43,7 +44,51 @@ func _ready() -> void:
 	_set_category(0)
 	_play_all("idle")
 	_update_status()
-	_push_log("Tab unit | Z/X category | [/] page | E equip/use | U unequip | A/Q fight")
+	_push_log("Click a unit or bag icon · on-screen buttons work in browser · A/Q fight")
+
+
+func _wire_onscreen_controls() -> void:
+	var root := get_node_or_null("UI/ControlsHint/VBox")
+	if root == null:
+		return
+	_connect_btn(root.get_node_or_null("ButtonRow/BtnIdle"), func() -> void: _play_all("idle"))
+	_connect_btn(root.get_node_or_null("ButtonRow/BtnRun"), func() -> void: _play_all("run"))
+	_connect_btn(root.get_node_or_null("ButtonRow/BtnAtkAnim"), func() -> void: _play_all("attack"))
+	_connect_btn(root.get_node_or_null("ButtonRow/BtnDeath"), func() -> void: _play_all("death"))
+	_connect_btn(root.get_node_or_null("ButtonRow/BtnFlip"), func() -> void:
+		_facing_right = not _facing_right
+		for child in _units:
+			if child.has_method("set_facing"):
+				child.set_facing(_facing_right)
+		_update_status()
+	)
+	_connect_btn(root.get_node_or_null("ButtonRow/BtnBasic"), _all_basic_attack)
+	_connect_btn(root.get_node_or_null("ButtonRow/BtnSpecial"), _all_special)
+	_connect_btn(root.get_node_or_null("ButtonRow/BtnReset"), _reset_combat)
+	_connect_btn(root.get_node_or_null("ButtonRow2/BtnNextUnit"), func() -> void:
+		_select_index(_selected_index + 1)
+	)
+	_connect_btn(root.get_node_or_null("ButtonRow2/BtnCatEquip"), func() -> void: _set_category(0))
+	_connect_btn(root.get_node_or_null("ButtonRow2/BtnCatCons"), func() -> void: _set_category(1))
+	_connect_btn(root.get_node_or_null("ButtonRow2/BtnCatMat"), func() -> void: _set_category(2))
+	_connect_btn(root.get_node_or_null("ButtonRow2/BtnPrevPage"), func() -> void:
+		_page = maxi(0, _page - 1)
+		_cursor = 0
+		_refresh_equip_panel()
+	)
+	_connect_btn(root.get_node_or_null("ButtonRow2/BtnNextPage"), func() -> void:
+		var max_page := maxi(0, int(ceil(float(_filtered.size()) / float(PAGE_SIZE))) - 1)
+		_page = mini(max_page, _page + 1)
+		_cursor = 0
+		_refresh_equip_panel()
+	)
+	_connect_btn(root.get_node_or_null("ButtonRow2/BtnUse"), _activate_cursor)
+	_connect_btn(root.get_node_or_null("ButtonRow2/BtnUnequip"), _unequip_selected)
+
+
+func _connect_btn(btn: Node, cb: Callable) -> void:
+	if btn is BaseButton:
+		(btn as BaseButton).pressed.connect(cb)
 
 
 func _build_bag_buttons() -> void:

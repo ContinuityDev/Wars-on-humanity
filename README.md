@@ -2,23 +2,42 @@
 
 **Godot 4.7** **2D / GDScript** — 16 pixel units + **48 item icons** (equipment, trinkets, consumables, materials), data-driven stats/equip, demo with live icon bag. No full game loop yet.
 
-## Open & run
+## Play in browser
+
+Once the GitHub repo is public under ContinuityDev and Pages is enabled:
+
+**https://continuitydev.github.io/\<repo\>/**
+
+1. Push / merge this project to the repo’s `main` branch (or run **Actions → Deploy Godot Web to GitHub Pages → Run workflow**).
+2. In the GitHub repo: **Settings → Pages → Source: GitHub Actions**.
+3. Wait for the workflow to finish; the game opens at the URL above (no download).
+
+The Web export uses **thread support OFF** (GitHub Pages cannot send the COOP/COEP headers SharedArrayBuffer needs) and the **GL Compatibility** renderer for broad browser support. Local export:
+
+```bash
+godot --headless --export-release "Web" build/web/index.html
+# then serve build/web over HTTP(S)
+```
+
+## Open & run (desktop)
 
 1. Install [Godot 4.7.x](https://godotengine.org/download).
-2. Open `project.godot` → **F5**.
+2. Open `project.godot` → **F5** (main scene is the demo).
 
 ### Demo controls
 
-| Key | Action |
-|-----|--------|
+| Key / UI | Action |
+|----------|--------|
 | `1`–`4` / `F` | Anims / flip |
 | `A` / `Q` / `R` | Basic attack / special / reset |
-| `Tab` / click | Select unit |
-| `Z` / `X` | Item category (Equipment / Consumables / Materials) |
-| `[` / `]` | Bag page |
-| Arrows / click | Move bag cursor / pick icon |
-| `E` | Equip / unequip / use consumable |
-| `U` | Unequip all |
+| `Tab` / click unit | Select unit |
+| On-screen buttons | Same actions for browser / mouse |
+| `Z` / `X` / Gear·Consume·Mats | Item category |
+| `[` / `]` / bag icons | Page / pick icon |
+| `E` / Equip/Use | Equip / unequip / use consumable |
+| `U` / Unequip | Unequip all |
+
+Stretch mode: `canvas_items` + keep aspect (fits typical browser windows).
 
 ## Items (48)
 
