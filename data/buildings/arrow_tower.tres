@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/battle/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+building_id = "arrow_tower"
+display_name = "Arrow Tower"
+description = "Auto-fires at enemies in range."
+kind = 0
+cost = 120
+max_hp = 220
+footprint = Vector2i(1, 1)
+attack = 14
+attack_range = 220.0
+attack_cooldown = 0.85
+income_per_sec = 0.0
+deploy_cooldown_mult = 1.0
+place_near_base = true
+place_near_capture = true
+place_radius = 180.0

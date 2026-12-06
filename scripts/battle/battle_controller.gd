@@ -1,14 +1,15 @@
 extends Node2D
-## Side-view lane battle: deploy, economy, enemy waves, win/lose.
+## RTS lane field: select/orders, captures, buildings, pathing, economy.
 
 const BrainScript = preload("res://scripts/battle/lane_brain.gd")
 
 @onready var world: Node2D = $World
 @onready var units_root: Node2D = $World/Units
 @onready var projectiles_root: Node2D = $World/Projectiles
+@onready var fx_root: Node2D = $World/Fx
 @onready var camera: Camera2D = $World/Camera2D
-@onready var ground: ColorRect = $World/Ground
 @onready var sky: ColorRect = $World/Sky
+@onready var ground: ColorRect = $World/Ground
 
 @onready var money_label: Label = $UI/TopBar/MoneyLabel
 @onready var income_label: Label = $UI/TopBar/IncomeLabel
@@ -16,7 +17,10 @@ const BrainScript = preload("res://scripts/battle/lane_brain.gd")
 @onready var pause_btn: Button = $UI/TopBar/PauseButton
 @onready var upgrade_btn: Button = $UI/TopBar/UpgradeButton
 @onready var deploy_row: HBoxContainer = $UI/DeployBar/Row
+@onready var deploy_bar: PanelContainer = $UI/DeployBar
+@onready var build_row: HBoxContainer = $UI/BuildBar/Row
 @onready var hint_label: Label = $UI/HintLabel
+@onready var select_box: ColorRect = $UI/SelectBox
 
 @onready var result_layer: CanvasLayer = $ResultLayer
 @onready var result_title: Label = $ResultLayer/Panel/VBox/Title
@@ -27,6 +31,7 @@ const BrainScript = preload("res://scripts/battle/lane_brain.gd")
 var balance: BattleBalance
 var player_base: BattleBase
 var enemy_base: BattleBase
+var map: BattleMap
 
 var money: float = 0.0
 var economy_level: int = 1
@@ -35,15 +40,32 @@ var wave_index: int = 1
 var paused: bool = false
 var match_over: bool = false
 
-var _deploy_cds: Dictionary = {}  # unit_id -> remaining
-var _deploy_buttons: Dictionary = {}  # unit_id -> Button
+var _deploy_cds: Dictionary = {}
+var _deploy_buttons: Dictionary = {}
 var _loadout: PackedStringArray = PackedStringArray()
+var _buildings_data: Array[BuildingData] = []
+var _build_buttons: Dictionary = {}
+var _place_data: BuildingData = null
+var _ghost: Node2D = null
 
 var enemy_budget: float = 0.0
 var enemy_spawn_cd: float = 2.0
+var enemy_build_cd: float = 8.0
+var enemy_money: float = 160.0
 
-var _dragging: bool = false
-var _drag_last_x: float = 0.0
+var rally_point: Vector2 = Vector2.ZERO
+var _selected: Array[CharacterActor] = []
+var _capture_points: Array = []
+
+var _box_selecting: bool = false
+var _box_start_screen: Vector2 = Vector2.ZERO
+var _middle_dragging: bool = false
+var _middle_last: Vector2 = Vector2.ZERO
+var _attack_move_armed: bool = false
+var _last_click_ms: int = 0
+var _last_click_unit: CharacterActor = null
+var _move_marker: Node2D
+var _rally_marker: Node2D
 var _sim_mode: bool = false
 
 
@@ -52,14 +74,18 @@ func _ready() -> void:
 	_loadout = GameState.selected_unit_ids.duplicate()
 	if _loadout.is_empty():
 		_loadout = UnitRoster.DEFAULT_LOADOUT.duplicate()
-
+	_buildings_data = BuildingCatalog.load_all()
 	_sim_mode = OS.get_cmdline_user_args().has("--battle-sim")
 	_setup_world()
+	_setup_markers()
 	_setup_ui()
 	money = float(balance.starting_money)
 	enemy_budget = balance.enemy_starting_budget
 	enemy_spawn_cd = balance.enemy_spawn_interval_start
+	rally_point = Vector2(balance.player_base_x + balance.rally_offset_x, balance.field_mid_y())
+	_update_rally_marker()
 	result_layer.visible = false
+	select_box.visible = false
 	_refresh_hud()
 	if _sim_mode:
 		_run_sim()
@@ -67,38 +93,83 @@ func _ready() -> void:
 
 func _setup_world() -> void:
 	var w := balance.lane_width
-	sky.size = Vector2(w + 400.0, 420.0)
-	sky.position = Vector2(-100, -40)
-	sky.color = Color(0.16, 0.22, 0.30, 1.0)
+	sky.size = Vector2(w + 500.0, balance.field_top + 40.0)
+	sky.position = Vector2(-150, -20)
+	sky.color = Color(0.14, 0.20, 0.28, 1.0)
+	ground.size = Vector2(w + 500.0, 720.0)
+	ground.position = Vector2(-150, balance.field_top - 30.0)
+	ground.color = Color(0.16, 0.22, 0.14, 1.0)
 
-	ground.size = Vector2(w + 400.0, 320.0)
-	ground.position = Vector2(-100, balance.ground_y - 40.0)
-	ground.color = Color(0.22, 0.28, 0.18, 1.0)
+	for child in world.get_children():
+		if child.name in ["Sky", "Ground", "Units", "Projectiles", "Fx", "Camera2D"]:
+			continue
+		child.queue_free()
 
-	# Lane stripe
-	var stripe := ColorRect.new()
-	stripe.size = Vector2(w, 18.0)
-	stripe.position = Vector2(0, balance.ground_y - 8.0)
-	stripe.color = Color(0.30, 0.34, 0.22, 1.0)
-	world.add_child(stripe)
-	world.move_child(stripe, 1)
+	map = BattleMap.new()
+	map.name = "BattleMap"
+	world.add_child(map)
+	world.move_child(map, 2)
+	map.setup(balance)
 
 	player_base = BattleBase.new()
 	player_base.name = "PlayerBase"
 	world.add_child(player_base)
 	player_base.position.x = balance.player_base_x
-	player_base.setup(true, balance.base_max_hp, balance.ground_y)
+	player_base.setup(true, balance.base_max_hp, balance.field_mid_y())
 	player_base.base_destroyed.connect(_on_player_base_destroyed)
 
 	enemy_base = BattleBase.new()
 	enemy_base.name = "EnemyBase"
 	world.add_child(enemy_base)
 	enemy_base.position.x = balance.enemy_base_x
-	enemy_base.setup(false, balance.base_max_hp, balance.ground_y)
+	enemy_base.setup(false, balance.base_max_hp, balance.field_mid_y())
 	enemy_base.base_destroyed.connect(_on_enemy_base_destroyed)
 
-	camera.position = Vector2(640, 360)
+	_spawn_capture_points()
+
+	camera.position = Vector2(640, balance.field_mid_y())
+	camera.zoom = Vector2.ONE
 	camera.make_current()
+
+
+func _spawn_capture_points() -> void:
+	_capture_points.clear()
+	var spots: Array[Vector2] = [
+		Vector2(balance.lane_width * 0.28, balance.lane_y(0)),
+		Vector2(balance.lane_width * 0.50, balance.lane_y(1)),
+		Vector2(balance.lane_width * 0.72, balance.lane_y(2)),
+		Vector2(balance.lane_width * 0.40, balance.lane_y(2)),
+		Vector2(balance.lane_width * 0.60, balance.lane_y(0)),
+	]
+	# Snap to walkable
+	for i in spots.size():
+		if map:
+			var cell: Vector2i = map.nearest_walkable(map.world_to_cell(spots[i]))
+			spots[i] = map.cell_to_world_center(cell)
+		var cp := CapturePoint.new()
+		world.add_child(cp)
+		cp.setup("cp_%d" % i, spots[i], 52.0, 4.0, 3.5)
+		_capture_points.append(cp)
+
+
+func _setup_markers() -> void:
+	_move_marker = _make_marker(Color(0.4, 0.95, 0.55, 0.85))
+	_rally_marker = _make_marker(Color(0.45, 0.75, 1.0, 0.7))
+	_rally_marker.scale = Vector2(0.85, 0.85)
+
+
+func _make_marker(color: Color) -> Node2D:
+	var m := Node2D.new()
+	fx_root.add_child(m)
+	var ring := Polygon2D.new()
+	ring.color = color
+	ring.polygon = PackedVector2Array([
+		Vector2(-10, 0), Vector2(-4, -4), Vector2(4, -4), Vector2(10, 0),
+		Vector2(4, 4), Vector2(-4, 4),
+	])
+	m.add_child(ring)
+	m.visible = false
+	return m
 
 
 func _setup_ui() -> void:
@@ -107,6 +178,8 @@ func _setup_ui() -> void:
 	restart_btn.pressed.connect(_restart)
 	menu_btn.pressed.connect(_to_menu)
 	_build_deploy_bar()
+	_build_build_bar()
+	deploy_bar.mouse_filter = Control.MOUSE_FILTER_STOP
 
 
 func _build_deploy_bar() -> void:
@@ -119,7 +192,7 @@ func _build_deploy_bar() -> void:
 		if stats == null:
 			continue
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(118, 92)
+		btn.custom_minimum_size = Vector2(100, 78)
 		btn.clip_text = true
 		btn.expand_icon = true
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -127,8 +200,7 @@ func _build_deploy_bar() -> void:
 		var portrait := UnitRoster.portrait_for(unit_id)
 		if portrait:
 			btn.icon = portrait
-		var key_hint := str((i % 9) + 1) if i < 9 else ""
-		btn.text = "%s\n%d%s" % [stats.display_name, stats.cost, ("  [" + key_hint + "]") if key_hint else ""]
+		btn.text = "%s\n%d [%d]" % [stats.display_name, stats.cost, (i % 9) + 1]
 		btn.pressed.connect(_try_deploy.bind(unit_id))
 		deploy_row.add_child(btn)
 		_deploy_buttons[unit_id] = btn
@@ -136,76 +208,193 @@ func _build_deploy_bar() -> void:
 		i += 1
 
 
+func _build_build_bar() -> void:
+	for c in build_row.get_children():
+		c.queue_free()
+	_build_buttons.clear()
+	for data in _buildings_data:
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(110, 40)
+		btn.text = "%s %d" % [data.display_name, data.cost]
+		btn.pressed.connect(_arm_build.bind(data))
+		build_row.add_child(btn)
+		_build_buttons[data.building_id] = btn
+
+
 func _process(delta: float) -> void:
+	_update_camera(delta)
+	_update_ghost()
 	if match_over:
 		return
 	if paused:
+		_refresh_hud()
 		return
 
 	match_time += delta
 	wave_index = 1 + int(match_time / 30.0)
 
-	# Income
-	var income := balance.income_for_level(economy_level)
+	var income := balance.income_for_level(economy_level) + _owned_income(0)
 	var cap := float(balance.max_money_for_level(economy_level))
 	money = minf(cap, money + income * delta)
 
-	# Deploy cooldowns
+	enemy_money += (balance.base_income_per_sec * 0.85 + _owned_income(1)) * delta
+
 	for unit_id in _deploy_cds.keys():
 		_deploy_cds[unit_id] = maxf(0.0, float(_deploy_cds[unit_id]) - delta)
 
 	_tick_enemy(delta)
 	_refresh_hud()
 	_update_deploy_button_states()
+	_prune_selection()
+
+
+func _owned_income(team: int) -> float:
+	var total := 0.0
+	for cp in _capture_points:
+		if cp is CapturePoint and (cp as CapturePoint).owner_team == team:
+			total += (cp as CapturePoint).income_per_sec
+	for n in get_tree().get_nodes_in_group("battle_buildings"):
+		if n is BattleBuilding:
+			var b: BattleBuilding = n
+			if not b.is_dead and b.team == team and b.data:
+				total += b.data.income_per_sec
+	return total
+
+
+func _barracks_cd_mult(team: int) -> float:
+	var m := 1.0
+	for n in get_tree().get_nodes_in_group("battle_buildings"):
+		if n is BattleBuilding:
+			var b: BattleBuilding = n
+			if not b.is_dead and b.team == team and b.data and b.data.kind == BuildingData.Kind.BARRACKS:
+				m = minf(m, b.data.deploy_cooldown_mult)
+	return m
+
+
+func _update_camera(delta: float) -> void:
+	var move := Vector2.ZERO
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+		move.y -= 1.0
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+		move.y += 1.0
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+		move.x -= 1.0
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+		move.x += 1.0
+	if move != Vector2.ZERO:
+		camera.position += move.normalized() * balance.cam_key_speed * delta / camera.zoom.x
+	if not _box_selecting and not _mouse_over_ui() and _place_data == null:
+		var mp := get_viewport().get_mouse_position()
+		var vr := get_viewport().get_visible_rect().size
+		var edge := balance.cam_edge_scroll_px
+		var emove := Vector2.ZERO
+		if mp.x <= edge:
+			emove.x -= 1.0
+		elif mp.x >= vr.x - edge:
+			emove.x += 1.0
+		if mp.y <= edge:
+			emove.y -= 1.0
+		elif mp.y >= vr.y - edge - 140.0:
+			emove.y += 1.0
+		if emove != Vector2.ZERO:
+			camera.position += emove.normalized() * balance.cam_edge_speed * delta / camera.zoom.x
+	_clamp_camera()
+
+
+func _clamp_camera() -> void:
+	var half := get_viewport().get_visible_rect().size * 0.5 / camera.zoom
+	camera.position.x = clampf(camera.position.x, half.x - 100.0, balance.lane_width - half.x + 100.0)
+	camera.position.y = clampf(camera.position.y, balance.field_top - 40.0, balance.field_bottom + 80.0)
 
 
 func _tick_enemy(delta: float) -> void:
 	var minutes := match_time / 60.0
-	var budget_rate := balance.enemy_budget_per_sec + balance.enemy_budget_ramp_per_min * minutes
-	enemy_budget += budget_rate * delta
+	enemy_budget += (balance.enemy_budget_per_sec + balance.enemy_budget_ramp_per_min * minutes) * delta
 	var interval := maxf(
 		balance.enemy_spawn_interval_min,
 		balance.enemy_spawn_interval_start - balance.enemy_interval_shrink_per_min * minutes
 	)
 	enemy_spawn_cd -= delta
-	if enemy_spawn_cd > 0.0:
-		return
-	enemy_spawn_cd = interval
-	_enemy_try_spawn()
+	if enemy_spawn_cd <= 0.0:
+		enemy_spawn_cd = interval
+		_enemy_try_spawn()
+
+	enemy_build_cd -= delta
+	if enemy_build_cd <= 0.0:
+		enemy_build_cd = randf_range(6.0, 11.0)
+		_enemy_try_build()
+
+	# Send idle-ish waves: occasionally order nearby enemy units toward player captures/base
+	if Engine.get_process_frames() % 90 == 0:
+		_enemy_push_orders()
 
 
 func _enemy_try_spawn() -> void:
 	if _count_team(1) >= balance.max_enemy_units_alive:
 		return
-	if enemy_base == null or enemy_base.is_dead:
-		return
-
 	var candidates: Array[Dictionary] = []
 	for id in UnitRoster.all_ids():
 		var stats := UnitRoster.load_stats(id)
 		if stats == null:
 			continue
-		# Early game: prefer cheaper units.
 		if match_time < balance.enemy_prefer_cheap_until_sec and stats.cost > 100:
-			continue
-		if float(stats.cost) > enemy_budget * balance.enemy_max_spend_fraction and stats.cost > int(enemy_budget):
 			continue
 		if stats.cost <= int(enemy_budget):
 			candidates.append({"id": id, "cost": stats.cost})
 	if candidates.is_empty():
 		return
-	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return int(a.cost) < int(b.cost)
-	)
-	# Bias toward mid options as time goes on.
-	var pick_idx := 0
-	if match_time > 60.0 and candidates.size() > 2:
-		pick_idx = mini(candidates.size() - 1, 1 + randi() % mini(4, candidates.size()))
-	elif candidates.size() > 1:
-		pick_idx = randi() % mini(3, candidates.size())
-	var pick: Dictionary = candidates[pick_idx]
-	if _spawn_unit(str(pick.id), 1, []):
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.cost) < int(b.cost))
+	var pick: Dictionary = candidates[mini(candidates.size() - 1, randi() % mini(3, candidates.size()))]
+	var lane := randi() % maxi(1, balance.lane_count)
+	if _spawn_unit(str(pick.id), 1, [], lane):
 		enemy_budget -= float(pick.cost)
+
+
+func _enemy_try_build() -> void:
+	if _buildings_data.is_empty():
+		return
+	# Prefer mine then tower near owned points / base
+	var wants: Array[String] = ["gold_mine", "arrow_tower", "wall", "barracks"]
+	for id in wants:
+		var data := BuildingCatalog.by_id(id)
+		if data == null or enemy_money < float(data.cost):
+			continue
+		var pos := _enemy_build_site(data)
+		if pos == Vector2.INF:
+			continue
+		if _place_building(data, 1, pos):
+			enemy_money -= float(data.cost)
+			return
+
+
+func _enemy_build_site(data: BuildingData) -> Vector2:
+	var anchors: Array[Vector2] = [Vector2(balance.enemy_base_x - 120.0, balance.field_mid_y())]
+	for cp in _capture_points:
+		if cp is CapturePoint and (cp as CapturePoint).owner_team == 1:
+			anchors.append((cp as CapturePoint).global_position)
+	anchors.shuffle()
+	for a in anchors:
+		for _try in 12:
+			var offset := Vector2(randf_range(-data.place_radius, -40.0), randf_range(-60, 60))
+			var p := a + offset
+			if _can_place(data, p, 1):
+				return p
+	return Vector2.INF
+
+
+func _enemy_push_orders() -> void:
+	# Units without attack target: attack-move toward a player point or base
+	var dest := Vector2(balance.player_base_x + 100.0, balance.field_mid_y())
+	for cp in _capture_points:
+		if cp is CapturePoint and (cp as CapturePoint).owner_team != 1:
+			dest = (cp as CapturePoint).global_position
+			break
+	for u in get_tree().get_nodes_in_group("battle_enemy"):
+		if not (u is CharacterActor) or (u as CharacterActor).is_dead:
+			continue
+		var brain := _brain_of(u)
+		if brain and int(brain.get("order")) == 0:  # IDLE
+			brain.call("issue_attack_move", dest + Vector2(0, randf_range(-40, 40)))
 
 
 func _try_deploy(unit_id: String) -> void:
@@ -220,14 +409,13 @@ func _try_deploy(unit_id: String) -> void:
 		return
 	if _count_team(0) >= balance.max_player_units_alive:
 		return
-	var gear: Array = GameState.get_equipment(unit_id)
-	if _spawn_unit(unit_id, 0, gear):
+	if _spawn_unit(unit_id, 0, GameState.get_equipment(unit_id), -1):
 		money -= float(stats.cost)
-		_deploy_cds[unit_id] = balance.deploy_cooldown_for(stats.cost)
+		_deploy_cds[unit_id] = balance.deploy_cooldown_for(stats.cost) * _barracks_cd_mult(0)
 		_refresh_hud()
 
 
-func _spawn_unit(unit_id: String, team: int, gear: Array) -> bool:
+func _spawn_unit(unit_id: String, team: int, gear: Array, lane_override: int) -> bool:
 	var packed := UnitRoster.load_scene(unit_id)
 	if packed == null:
 		return false
@@ -236,27 +424,48 @@ func _spawn_unit(unit_id: String, team: int, gear: Array) -> bool:
 		return false
 	actor.battle_mode = true
 	actor.team = team
+	actor.scale = Vector2(balance.unit_scale, balance.unit_scale)
 	for item in gear:
 		if item is ItemData:
 			actor.equip_item(item)
 
+	var lane := lane_override if lane_override >= 0 else randi() % maxi(1, balance.lane_count)
+	var y := balance.lane_y(lane) + randf_range(-balance.unit_spawn_y_jitter, balance.unit_spawn_y_jitter)
 	var x := balance.player_base_x + 70.0 if team == 0 else balance.enemy_base_x - 70.0
-	var y := balance.ground_y + randf_range(-balance.unit_spawn_y_jitter, balance.unit_spawn_y_jitter)
-	actor.position = Vector2(x, y)
+	# Prefer spawn at owned forward capture if any (player)
+	if team == 0:
+		var forward: CapturePoint = null
+		for cp in _capture_points:
+			if cp is CapturePoint and (cp as CapturePoint).owner_team == 0:
+				if forward == null or (cp as CapturePoint).global_position.x > forward.global_position.x:
+					forward = cp
+		if forward and randf() < 0.55:
+			x = forward.global_position.x
+			y = forward.global_position.y + randf_range(-20, 20)
+		actor.position = Vector2(x, y)
+		if map and not map.is_world_walkable(actor.position):
+			actor.position = map.cell_to_world_center(map.nearest_walkable(map.world_to_cell(actor.position)))
+	else:
+		actor.position = Vector2(x, y)
+		if map and not map.is_world_walkable(actor.position):
+			actor.position = map.cell_to_world_center(map.nearest_walkable(map.world_to_cell(actor.position)))
+
 	units_root.add_child(actor)
+	var ring := actor.get_node_or_null("SelectRing") as ColorRect
+	if ring:
+		ring.offset_left = -36.0
+		ring.offset_right = 36.0
+		ring.offset_top = -4.0
+		ring.offset_bottom = 6.0
 
 	var brain: Node = BrainScript.new()
 	actor.add_child(brain)
-	brain.call(
-		"configure",
-		actor,
-		team,
-		balance,
-		player_base,
-		enemy_base,
-		units_root,
-		projectiles_root
-	)
+	brain.call("configure", actor, team, balance, player_base, enemy_base, units_root, projectiles_root, map)
+
+	if team == 0:
+		brain.call("issue_attack_move", rally_point)
+	else:
+		brain.call("issue_attack_move", Vector2(balance.player_base_x + 80.0, y))
 
 	if not actor.died.is_connected(_on_unit_died.bind(actor, team)):
 		actor.died.connect(_on_unit_died.bind(actor, team))
@@ -267,9 +476,7 @@ func _on_unit_died(actor: CharacterActor, team: int) -> void:
 	if match_over:
 		return
 	if team == 1 and actor != null and actor.stats != null:
-		var bounty := balance.bounty_for(actor.stats.cost)
-		var cap := float(balance.max_money_for_level(economy_level))
-		money = minf(cap, money + float(bounty))
+		money = minf(float(balance.max_money_for_level(economy_level)), money + float(balance.bounty_for(actor.stats.cost)))
 
 
 func _count_team(team: int) -> int:
@@ -280,11 +487,79 @@ func _count_team(team: int) -> int:
 	return n
 
 
+func _arm_build(data: BuildingData) -> void:
+	if money < float(data.cost):
+		return
+	_place_data = data
+	_attack_move_armed = false
+	if _ghost:
+		_ghost.queue_free()
+	_ghost = Node2D.new()
+	fx_root.add_child(_ghost)
+	var g := ColorRect.new()
+	g.size = Vector2(36, 36)
+	g.position = Vector2(-18, -30)
+	g.color = Color(0.4, 0.9, 0.5, 0.4)
+	_ghost.add_child(g)
+	_refresh_hud()
+
+
+func _cancel_build() -> void:
+	_place_data = null
+	if _ghost:
+		_ghost.queue_free()
+		_ghost = null
+	_refresh_hud()
+
+
+func _update_ghost() -> void:
+	if _ghost == null or _place_data == null:
+		return
+	var world := _screen_to_world(get_viewport().get_mouse_position())
+	_ghost.global_position = world
+	var ok := _can_place(_place_data, world, 0)
+	var r := _ghost.get_child(0) as ColorRect
+	if r:
+		r.color = Color(0.35, 0.9, 0.45, 0.45) if ok else Color(0.95, 0.25, 0.25, 0.45)
+
+
+func _can_place(data: BuildingData, world_pos: Vector2, team: int) -> bool:
+	if map == null or data == null:
+		return false
+	if not map.is_world_walkable(world_pos):
+		return false
+	# Must be near base or owned capture
+	var ok_anchor := false
+	var base_pos := Vector2(balance.player_base_x if team == 0 else balance.enemy_base_x, balance.field_mid_y())
+	if data.place_near_base and world_pos.distance_to(base_pos) <= data.place_radius + 40.0:
+		ok_anchor = true
+	if data.place_near_capture:
+		for cp in _capture_points:
+			if cp is CapturePoint and (cp as CapturePoint).owner_team == team:
+				if world_pos.distance_to((cp as CapturePoint).global_position) <= data.place_radius:
+					ok_anchor = true
+	if not ok_anchor:
+		return false
+	# Not overlapping other buildings
+	for n in get_tree().get_nodes_in_group("battle_buildings"):
+		if n is BattleBuilding and not (n as BattleBuilding).is_dead:
+			if (n as BattleBuilding).global_position.distance_to(world_pos) < 40.0:
+				return false
+	return true
+
+
+func _place_building(data: BuildingData, team: int, world_pos: Vector2) -> bool:
+	if not _can_place(data, world_pos, team):
+		return false
+	var b := BattleBuilding.new()
+	world.add_child(b)
+	b.setup(data, team, world_pos, map)
+	return true
+
+
 func _try_upgrade_economy() -> void:
 	var cost := balance.upgrade_cost_for_level(economy_level)
-	if cost < 0:
-		return
-	if money < float(cost):
+	if cost < 0 or money < float(cost):
 		return
 	money -= float(cost)
 	economy_level += 1
@@ -293,29 +568,32 @@ func _try_upgrade_economy() -> void:
 
 func _toggle_pause() -> void:
 	paused = not paused
-	get_tree().paused = false  # we soft-pause via flag so UI still works
 	pause_btn.text = "Resume" if paused else "Pause"
-	# Freeze brains by setting process mode on world
 	world.process_mode = Node.PROCESS_MODE_DISABLED if paused else Node.PROCESS_MODE_INHERIT
 
 
 func _refresh_hud() -> void:
 	var cap := balance.max_money_for_level(economy_level)
 	money_label.text = "Gold %d / %d" % [int(money), cap]
-	var income := balance.income_for_level(economy_level)
+	var income := balance.income_for_level(economy_level) + _owned_income(0)
 	var next_cost := balance.upgrade_cost_for_level(economy_level)
 	if next_cost < 0:
-		income_label.text = "Income Lv%d  +%.0f/s  (MAX)" % [economy_level, income]
+		income_label.text = "Income Lv%d +%.0f/s MAX" % [economy_level, income]
 		upgrade_btn.disabled = true
 		upgrade_btn.text = "Economy MAX"
 	else:
-		income_label.text = "Income Lv%d  +%.0f/s" % [economy_level, income]
+		income_label.text = "Income Lv%d +%.0f/s" % [economy_level, income]
 		upgrade_btn.disabled = money < float(next_cost)
 		upgrade_btn.text = "Upgrade Economy (%d)" % next_cost
-	wave_label.text = "Wave %d   %d:%02d" % [wave_index, int(match_time) / 60, int(match_time) % 60]
+	wave_label.text = "Wave %d  %d:%02d" % [wave_index, int(match_time) / 60, int(match_time) % 60]
+	var flags := ""
+	if _attack_move_armed:
+		flags += " [A-MOVE]"
+	if _place_data:
+		flags += " [BUILD %s]" % _place_data.display_name
 	if player_base and enemy_base:
-		hint_label.text = "Base HP  %d  vs  %d   ·  drag / arrows pan · 1-8 deploy" % [
-			player_base.hp, enemy_base.hp
+		hint_label.text = "Base %d vs %d · sel %d%s · LMB select · RMB move/atk · build bar · 1-8 deploy" % [
+			player_base.hp, enemy_base.hp, _selected.size(), flags
 		]
 
 
@@ -328,50 +606,351 @@ func _update_deploy_button_states() -> void:
 		var cd := float(_deploy_cds.get(unit_id, 0.0))
 		var can := money >= float(stats.cost) and cd <= 0.0 and not match_over and not paused
 		btn.disabled = not can
-		if cd > 0.0:
-			btn.modulate = Color(0.65, 0.65, 0.7)
-			btn.text = "%s\nCD %.1fs" % [stats.display_name, cd]
-		else:
-			btn.modulate = Color.WHITE if can else Color(0.75, 0.75, 0.78)
-			var idx := _loadout.find(unit_id)
-			var key_hint := str((idx % 9) + 1) if idx >= 0 and idx < 9 else ""
-			btn.text = "%s\n%d%s" % [stats.display_name, stats.cost, ("  [" + key_hint + "]") if key_hint else ""]
+		btn.modulate = Color(0.65, 0.65, 0.7) if cd > 0.0 else (Color.WHITE if can else Color(0.75, 0.75, 0.78))
+	for id in _build_buttons.keys():
+		var data := BuildingCatalog.by_id(id)
+		var btn2: Button = _build_buttons[id]
+		if data:
+			btn2.disabled = money < float(data.cost) or match_over or paused
+
+
+func _mouse_over_ui() -> bool:
+	var mp := get_viewport().get_mouse_position()
+	var vr := get_viewport().get_visible_rect().size
+	return mp.y >= vr.y - 150.0 or mp.y <= 88.0
+
+
+func _screen_to_world(screen_pos: Vector2) -> Vector2:
+	return get_viewport().get_canvas_transform().affine_inverse() * screen_pos
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if match_over:
-		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key := (event as InputEventKey).physical_keycode
+		var ctrl: bool = event.ctrl_pressed or event.meta_pressed
+		if ctrl and key == KEY_A:
+			_select_all_player()
+			get_viewport().set_input_as_handled()
+			return
 		match key:
 			KEY_ESCAPE:
-				_toggle_pause()
-			KEY_LEFT, KEY_A:
-				_pan_camera(-80.0)
-			KEY_RIGHT, KEY_D:
-				_pan_camera(80.0)
+				if _place_data:
+					_cancel_build()
+				elif _attack_move_armed:
+					_attack_move_armed = false
+					_refresh_hud()
+				else:
+					_toggle_pause()
+			KEY_A:
+				_place_data = null
+				_attack_move_armed = true
+				_refresh_hud()
+				get_viewport().set_input_as_handled()
+			KEY_H:
+				_hold_selected()
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				var idx := key - KEY_1
 				if idx >= 0 and idx < _loadout.size():
 					_try_deploy(_loadout[idx])
-	elif event is InputEventMouseButton:
+		return
+
+	if paused or match_over:
+		return
+
+	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			_zoom_camera(0.1)
+			return
+		if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			_zoom_camera(-0.1)
+			return
+		if mb.button_index == MOUSE_BUTTON_MIDDLE:
+			_middle_dragging = mb.pressed
+			_middle_last = mb.position
+			return
+		if _mouse_over_ui():
+			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
-			_dragging = mb.pressed
-			_drag_last_x = mb.position.x
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_pan_camera(-60.0)
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_pan_camera(60.0)
-	elif event is InputEventMouseMotion and _dragging:
+			_on_left_mouse(mb)
+			return
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			if _place_data:
+				_cancel_build()
+			else:
+				_on_right_click(mb.position)
+			get_viewport().set_input_as_handled()
+			return
+
+	if event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
-		var dx := mm.position.x - _drag_last_x
-		_drag_last_x = mm.position.x
-		_pan_camera(-dx)
+		if _middle_dragging:
+			camera.position -= (mm.position - _middle_last) / camera.zoom
+			_middle_last = mm.position
+			_clamp_camera()
+		elif _box_selecting:
+			_update_select_box(mm.position)
 
 
-func _pan_camera(delta_x: float) -> void:
-	camera.position.x = clampf(camera.position.x + delta_x, 420.0, balance.lane_width - 420.0)
+func _on_left_mouse(mb: InputEventMouseButton) -> void:
+	if mb.pressed:
+		if _place_data:
+			var world := _screen_to_world(mb.position)
+			if _place_building(_place_data, 0, world):
+				money -= float(_place_data.cost)
+				_cancel_build()
+			get_viewport().set_input_as_handled()
+			return
+		if _attack_move_armed:
+			_order_attack_move(_screen_to_world(mb.position))
+			_attack_move_armed = false
+			_refresh_hud()
+			get_viewport().set_input_as_handled()
+			return
+		_box_selecting = true
+		_box_start_screen = mb.position
+		select_box.visible = true
+		_update_select_box(mb.position)
+		get_viewport().set_input_as_handled()
+	else:
+		if not _box_selecting:
+			return
+		_box_selecting = false
+		select_box.visible = false
+		var end_screen := mb.position
+		var add := Input.is_physical_key_pressed(KEY_SHIFT)
+		if (end_screen - _box_start_screen).length() < 6.0:
+			_click_select(_screen_to_world(end_screen), add)
+		else:
+			_box_select(_box_start_screen, end_screen, add)
+		get_viewport().set_input_as_handled()
+
+
+func _update_select_box(end_screen: Vector2) -> void:
+	var a := _box_start_screen
+	var b := end_screen
+	select_box.position = Vector2(minf(a.x, b.x), minf(a.y, b.y))
+	select_box.size = Vector2(absf(a.x - b.x), absf(a.y - b.y))
+
+
+func _click_select(world_pos: Vector2, add: bool) -> void:
+	var hit := _pick_player_unit(world_pos)
+	var now := Time.get_ticks_msec()
+	if hit != null and hit == _last_click_unit and now - _last_click_ms < 350:
+		_select_all_of_type(hit.stats.unit_id if hit.stats else "")
+		_last_click_ms = 0
+		_last_click_unit = null
+		return
+	_last_click_ms = now
+	_last_click_unit = hit
+	if hit == null:
+		if not add:
+			_clear_selection()
+		return
+	if add:
+		_toggle_select(hit)
+	else:
+		_set_selection([hit])
+
+
+func _box_select(screen_a: Vector2, screen_b: Vector2, add: bool) -> void:
+	var wa := _screen_to_world(screen_a)
+	var wb := _screen_to_world(screen_b)
+	var rect := Rect2(Vector2(minf(wa.x, wb.x), minf(wa.y, wb.y)), Vector2(absf(wa.x - wb.x), absf(wa.y - wb.y)))
+	var hits: Array[CharacterActor] = []
+	for u in get_tree().get_nodes_in_group("battle_player"):
+		if u is CharacterActor and not (u as CharacterActor).is_dead and rect.has_point((u as CharacterActor).global_position):
+			hits.append(u)
+	if add:
+		for h in hits:
+			if h not in _selected:
+				_selected.append(h)
+				h.set_selected(true)
+	else:
+		_set_selection(hits)
+
+
+func _pick_player_unit(world_pos: Vector2) -> CharacterActor:
+	var best: CharacterActor = null
+	var best_d := 36.0
+	for u in get_tree().get_nodes_in_group("battle_player"):
+		if u is CharacterActor and not (u as CharacterActor).is_dead:
+			var d: float = (u as CharacterActor).global_position.distance_to(world_pos)
+			if d < best_d:
+				best_d = d
+				best = u
+	return best
+
+
+func _pick_enemy_at(world_pos: Vector2) -> Combatant:
+	var best: Combatant = null
+	var best_d := 40.0
+	for u in get_tree().get_nodes_in_group("battle_enemy"):
+		if u is CharacterActor and not (u as CharacterActor).is_dead:
+			var d: float = (u as CharacterActor).global_position.distance_to(world_pos)
+			if d < best_d:
+				best_d = d
+				best = u
+	for n in get_tree().get_nodes_in_group("battle_buildings"):
+		if n is BattleBuilding:
+			var b: BattleBuilding = n
+			if not b.is_dead and b.team != 0 and b.contains_point(world_pos):
+				return b
+	if enemy_base and not enemy_base.is_dead and enemy_base.contains_point(world_pos):
+		return enemy_base
+	return best
+
+
+func _on_right_click(screen_pos: Vector2) -> void:
+	var world := _screen_to_world(screen_pos)
+	if player_base and player_base.contains_point(world):
+		rally_point = balance.clamp_field(Vector2(balance.player_base_x + balance.rally_offset_x, world.y))
+		_update_rally_marker()
+		_flash_marker(_rally_marker, rally_point)
+		return
+	# Rally to owned capture
+	for cp in _capture_points:
+		if cp is CapturePoint and (cp as CapturePoint).owner_team == 0:
+			if world.distance_to((cp as CapturePoint).global_position) < 40.0 and _selected.is_empty():
+				rally_point = (cp as CapturePoint).global_position
+				_update_rally_marker()
+				return
+	if _selected.is_empty():
+		return
+	var enemy := _pick_enemy_at(world)
+	if enemy != null:
+		_order_attack(enemy)
+	else:
+		_order_move(world)
+	_refresh_hud()
+
+
+func _order_move(world_pos: Vector2) -> void:
+	_flash_marker(_move_marker, world_pos)
+	var offsets := _formation_offsets(_selected.size())
+	var i := 0
+	for u in _selected:
+		var brain := _brain_of(u)
+		if brain:
+			brain.call("issue_move", world_pos + offsets[i])
+		i += 1
+
+
+func _order_attack_move(world_pos: Vector2) -> void:
+	_flash_marker(_move_marker, world_pos)
+	var offsets := _formation_offsets(_selected.size())
+	var i := 0
+	for u in _selected:
+		var brain := _brain_of(u)
+		if brain:
+			brain.call("issue_attack_move", world_pos + offsets[i])
+		i += 1
+
+
+func _order_attack(target: Combatant) -> void:
+	_flash_marker(_move_marker, target.global_position)
+	for u in _selected:
+		var brain := _brain_of(u)
+		if brain:
+			brain.call("issue_attack", target)
+
+
+func _hold_selected() -> void:
+	for u in _selected:
+		var brain := _brain_of(u)
+		if brain:
+			brain.call("issue_hold")
+
+
+func _formation_offsets(count: int) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if count <= 1:
+		out.append(Vector2.ZERO)
+		return out
+	var cols := int(ceil(sqrt(float(count))))
+	for i in count:
+		out.append(Vector2((i % cols - cols * 0.5) * 26.0, (i / cols - 0.5) * 26.0))
+	return out
+
+
+func _brain_of(unit: CharacterActor) -> Node:
+	for c in unit.get_children():
+		if c.has_method("issue_move"):
+			return c
+	return null
+
+
+func _flash_marker(marker: Node2D, pos: Vector2) -> void:
+	marker.global_position = pos
+	marker.visible = true
+	marker.modulate.a = 1.0
+	var tw := create_tween()
+	tw.tween_property(marker, "modulate:a", 0.0, 0.9)
+	tw.tween_callback(func() -> void: marker.visible = false)
+
+
+func _update_rally_marker() -> void:
+	_rally_marker.global_position = rally_point
+	_rally_marker.visible = true
+	_rally_marker.modulate.a = 0.55
+
+
+func _set_selection(units: Array) -> void:
+	_clear_selection()
+	for u in units:
+		if u is CharacterActor and not (u as CharacterActor).is_dead:
+			_selected.append(u)
+			(u as CharacterActor).set_selected(true)
+
+
+func _toggle_select(unit: CharacterActor) -> void:
+	if unit in _selected:
+		_selected.erase(unit)
+		unit.set_selected(false)
+	else:
+		_selected.append(unit)
+		unit.set_selected(true)
+
+
+func _clear_selection() -> void:
+	for u in _selected:
+		if is_instance_valid(u):
+			u.set_selected(false)
+	_selected.clear()
+
+
+func _select_all_player() -> void:
+	var units: Array[CharacterActor] = []
+	for u in get_tree().get_nodes_in_group("battle_player"):
+		if u is CharacterActor and not (u as CharacterActor).is_dead:
+			units.append(u)
+	_set_selection(units)
+
+
+func _select_all_of_type(unit_id: String) -> void:
+	if unit_id == "":
+		return
+	var units: Array[CharacterActor] = []
+	for u in get_tree().get_nodes_in_group("battle_player"):
+		if u is CharacterActor and not (u as CharacterActor).is_dead:
+			var a: CharacterActor = u
+			if a.stats and a.stats.unit_id == unit_id:
+				units.append(a)
+	_set_selection(units)
+
+
+func _prune_selection() -> void:
+	var keep: Array[CharacterActor] = []
+	for u in _selected:
+		if is_instance_valid(u) and not u.is_dead:
+			keep.append(u)
+	_selected = keep
+
+
+func _zoom_camera(delta_zoom: float) -> void:
+	var z := clampf(camera.zoom.x + delta_zoom, balance.cam_min_zoom, balance.cam_max_zoom)
+	camera.zoom = Vector2(z, z)
+	_clamp_camera()
 
 
 func _on_player_base_destroyed() -> void:
@@ -389,12 +968,11 @@ func _end_match(player_won: bool) -> void:
 	paused = true
 	world.process_mode = Node.PROCESS_MODE_DISABLED
 	result_layer.visible = true
-	if player_won:
-		result_title.text = "Victory"
-		result_sub.text = "Enemy base destroyed in %d:%02d" % [int(match_time) / 60, int(match_time) % 60]
-	else:
-		result_title.text = "Defeat"
-		result_sub.text = "Your base fell at %d:%02d" % [int(match_time) / 60, int(match_time) % 60]
+	result_title.text = "Victory" if player_won else "Defeat"
+	result_sub.text = ("%s in %d:%02d" % [
+		"Enemy base destroyed" if player_won else "Your base fell",
+		int(match_time) / 60, int(match_time) % 60
+	])
 
 
 func _restart() -> void:
@@ -406,27 +984,39 @@ func _to_menu() -> void:
 
 
 func _run_sim() -> void:
-	## Headless smoke: spawn units, wait for fights, write a short report.
-	await get_tree().create_timer(0.4).timeout
+	await get_tree().create_timer(0.5).timeout
 	var spawned := 0
 	for unit_id in _loadout:
-		if money < 40.0:
-			money += 200.0
+		money += 200.0
 		_try_deploy(unit_id)
 		spawned += 1
-		await get_tree().create_timer(0.15).timeout
-	# Force some enemy spawns
-	enemy_budget = 500.0
-	for _i in 6:
-		_enemy_try_spawn()
 		await get_tree().create_timer(0.1).timeout
-	await get_tree().create_timer(6.0).timeout
-	var players := _count_team(0)
-	var enemies := _count_team(1)
-	var report := "battle_sim ok spawned=%d players_alive=%d enemies_alive=%d money=%d time=%.1f pbase=%d ebase=%d\n" % [
-		spawned, players, enemies, int(money), match_time,
-		player_base.hp if player_base else -1,
-		enemy_base.hp if enemy_base else -1,
+	# Place a tower and mine near base
+	var tower := BuildingCatalog.by_id("arrow_tower")
+	var mine := BuildingCatalog.by_id("gold_mine")
+	if tower:
+		money += 200.0
+		_place_building(tower, 0, Vector2(balance.player_base_x + 150.0, balance.lane_y(1)))
+	if mine:
+		money += 200.0
+		_place_building(mine, 0, Vector2(balance.player_base_x + 150.0, balance.lane_y(0)))
+	# Capture progress: dump units on a point
+	_select_all_player()
+	if _capture_points.size() > 0:
+		_order_attack_move((_capture_points[0] as CapturePoint).global_position)
+	enemy_budget = 700.0
+	for _i in 8:
+		_enemy_try_spawn()
+		await get_tree().create_timer(0.08).timeout
+	_enemy_try_build()
+	await get_tree().create_timer(8.0).timeout
+	var owned := 0
+	for cp in _capture_points:
+		if cp is CapturePoint and (cp as CapturePoint).owner_team == 0:
+			owned += 1
+	var bcount := get_tree().get_nodes_in_group("battle_buildings").size()
+	var report := "battle_sim ok rts+map spawned=%d players=%d enemies=%d money=%d captures=%d buildings=%d time=%.1f\n" % [
+		spawned, _count_team(0), _count_team(1), int(money), owned, bcount, match_time
 	]
 	var f := FileAccess.open("res://artifacts/battle_sim.txt", FileAccess.WRITE)
 	if f:

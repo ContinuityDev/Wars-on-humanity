@@ -22,6 +22,8 @@ color = Color(0.22, 0.28, 0.18, 1)
 
 [node name="Projectiles" type="Node2D" parent="World"]
 
+[node name="Fx" type="Node2D" parent="World"]
+
 [node name="Camera2D" type="Camera2D" parent="World"]
 position = Vector2(640, 360)
 
@@ -74,13 +76,33 @@ theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.8, 0.85, 0.9, 1)
 text = "Hint"
 
+[node name="SelectBox" type="ColorRect" parent="UI"]
+visible = false
+mouse_filter = 2
+color = Color(0.35, 0.75, 1, 0.18)
+
+[node name="BuildBar" type="PanelContainer" parent="UI"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = -168.0
+offset_right = -8.0
+offset_bottom = -124.0
+
+[node name="Row" type="HBoxContainer" parent="UI/BuildBar"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
 [node name="DeployBar" type="PanelContainer" parent="UI"]
 anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 8.0
-offset_top = -120.0
+offset_top = -116.0
 offset_right = -8.0
 offset_bottom = -8.0
 

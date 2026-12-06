@@ -1,7 +1,8 @@
 extends Node
-## Drives a CharacterActor along the lane: walk → range stop → attack → death.
+## RTS unit brain with grid pathing, orders, auto-acquire, separation.
 
 enum Team { PLAYER = 0, ENEMY = 1 }
+enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK_TARGET }
 
 var team: int = Team.PLAYER
 var balance: BattleBalance
@@ -9,6 +10,13 @@ var player_base: BattleBase
 var enemy_base: BattleBase
 var units_root: Node2D
 var projectiles_root: Node2D
+var map: BattleMap
+
+var order: int = Order.IDLE
+var move_target: Vector2 = Vector2.ZERO
+var attack_target: Combatant = null
+var _path: PackedVector2Array = PackedVector2Array()
+var _path_i: int = 0
 
 var _unit: CharacterActor
 var _busy_attack: bool = false
@@ -22,7 +30,8 @@ func configure(
 	p_player_base: BattleBase,
 	p_enemy_base: BattleBase,
 	p_units_root: Node2D,
-	p_projectiles_root: Node2D
+	p_projectiles_root: Node2D,
+	p_map: BattleMap = null
 ) -> void:
 	_unit = actor
 	team = p_team
@@ -31,6 +40,7 @@ func configure(
 	enemy_base = p_enemy_base
 	units_root = p_units_root
 	projectiles_root = p_projectiles_root
+	map = p_map
 	_unit.battle_mode = true
 	_unit.team = team
 	_unit.add_to_group("battle_units")
@@ -43,6 +53,55 @@ func configure(
 		if _unit.sprite:
 			_unit.sprite.modulate = Color(1.0, 0.62, 0.62, 1.0)
 	_unit.died.connect(_on_died)
+	order = Order.IDLE
+
+
+func issue_move(world_pos: Vector2) -> void:
+	order = Order.MOVE
+	move_target = _clamp(world_pos)
+	attack_target = null
+	_set_path(move_target)
+
+
+func issue_attack_move(world_pos: Vector2) -> void:
+	order = Order.ATTACK_MOVE
+	move_target = _clamp(world_pos)
+	attack_target = null
+	_set_path(move_target)
+
+
+func issue_attack(target: Combatant) -> void:
+	if target == null or not is_instance_valid(target) or target.is_dead:
+		return
+	order = Order.ATTACK_TARGET
+	attack_target = target
+	move_target = _target_pos(target)
+	_set_path(move_target)
+
+
+func issue_hold() -> void:
+	order = Order.IDLE
+	attack_target = null
+	_path = PackedVector2Array()
+	_path_i = 0
+	move_target = _unit.global_position
+
+
+func _set_path(dest: Vector2) -> void:
+	if map:
+		_path = map.find_path(_unit.global_position, dest)
+	else:
+		_path = PackedVector2Array([dest])
+	_path_i = 0
+
+
+func _clamp(pos: Vector2) -> Vector2:
+	if map and map.is_world_walkable(pos):
+		return pos
+	if map:
+		var cell: Vector2i = map.nearest_walkable(map.world_to_cell(pos))
+		return map.cell_to_world_center(cell)
+	return balance.clamp_field(pos)
 
 
 func _process(delta: float) -> void:
@@ -53,64 +112,164 @@ func _process(delta: float) -> void:
 	if _busy_attack:
 		return
 
-	var target := _find_target()
-	if target == null:
-		_walk(delta)
-		return
+	_apply_separation(delta)
 
-	var dist := _distance_to(target)
-	var range_px := _unit.get_effective().range_px
-	if dist <= range_px:
-		_try_attack(target)
+	match order:
+		Order.MOVE:
+			_tick_move(delta, false)
+		Order.ATTACK_MOVE:
+			_tick_move(delta, true)
+		Order.ATTACK_TARGET:
+			_tick_attack_target(delta)
+		_:
+			_tick_idle(delta)
+
+
+func _attack_range() -> float:
+	return maxf(24.0, _unit.get_effective().range_px * balance.range_scale)
+
+
+func _aggro_range() -> float:
+	return maxf(_attack_range() + 40.0, balance.aggro_range)
+
+
+func _tick_idle(delta: float) -> void:
+	var foe := _find_enemy_in_radius(_aggro_range())
+	if foe != null:
+		_engage_or_chase(foe, delta)
 	else:
-		_walk(delta)
+		_play_idle()
 
 
-func _walk(delta: float) -> void:
+func _tick_move(delta: float, allow_acquire: bool) -> void:
+	if allow_acquire:
+		var foe := _find_enemy_in_radius(_aggro_range())
+		if foe != null:
+			_engage_or_chase(foe, delta)
+			return
+	if _follow_path(delta):
+		order = Order.IDLE
+		_play_idle()
+
+
+func _tick_attack_target(delta: float) -> void:
+	if attack_target == null or not is_instance_valid(attack_target) or attack_target.is_dead:
+		attack_target = null
+		order = Order.IDLE
+		_play_idle()
+		return
+	# Refresh path occasionally toward moving targets
+	if Engine.get_process_frames() % 20 == 0:
+		_set_path(_target_pos(attack_target))
+	_engage_or_chase(attack_target, delta)
+
+
+func _engage_or_chase(foe: Combatant, delta: float) -> void:
+	var dist := _distance_to(foe)
+	var rng := _attack_range()
 	var eff := _unit.get_effective()
-	var dir := 1.0 if team == Team.PLAYER else -1.0
-	_unit.position.x += dir * eff.speed * delta
-	# Soft clamp inside lane
-	var min_x := balance.player_base_x + 40.0
-	var max_x := balance.enemy_base_x - 40.0
-	_unit.position.x = clampf(_unit.position.x, min_x, max_x)
+	if dist <= rng:
+		if eff.is_ranged and dist < rng * 0.35:
+			var away := (_unit.global_position - _target_pos(foe)).normalized()
+			_move_step(_unit.global_position + away * 40.0, delta)
+			return
+		_try_attack(foe)
+	else:
+		if _path.is_empty() or _path_i >= _path.size():
+			_set_path(_target_pos(foe))
+		_follow_path(delta)
+
+
+func _follow_path(delta: float) -> bool:
+	if _path.is_empty():
+		return true
+	while _path_i < _path.size():
+		var waypoint: Vector2 = _path[_path_i]
+		if _unit.global_position.distance_to(waypoint) <= balance.move_arrive_dist:
+			_path_i += 1
+			continue
+		_move_step(waypoint, delta)
+		return false
+	return true
+
+
+func _move_step(dest: Vector2, delta: float) -> void:
+	var pos := _unit.global_position
+	var to := dest - pos
+	var dist := to.length()
+	if dist < 0.001:
+		return
+	var speed := _unit.get_effective().speed
+	var step := minf(dist, speed * delta)
+	var next := pos + to.normalized() * step
+	# Soft avoid walking into solid cells
+	if map and not map.is_world_walkable(next):
+		_set_path(move_target if order != Order.ATTACK_TARGET else _target_pos(attack_target) if attack_target else dest)
+		return
+	_unit.global_position = next
+	_unit.set_facing(to.x >= 0.0)
 	if _unit.sprite and _unit.sprite.animation != &"run":
 		_unit.play_anim("run")
 
 
-func _distance_to(target: Node2D) -> float:
+func _apply_separation(delta: float) -> void:
+	var push := Vector2.ZERO
+	var r := balance.separation_radius
+	for n in get_tree().get_nodes_in_group("battle_units"):
+		if n == _unit or not (n is CharacterActor):
+			continue
+		var other: CharacterActor = n
+		if other.is_dead:
+			continue
+		var d: Vector2 = _unit.global_position - other.global_position
+		var dist := d.length()
+		if dist < 0.001 or dist >= r:
+			continue
+		push += d.normalized() * ((r - dist) / r)
+	if push != Vector2.ZERO:
+		var next := _unit.global_position + push.normalized() * balance.separation_strength * delta
+		if map == null or map.is_world_walkable(next):
+			_unit.global_position = next
+
+
+func _target_pos(target: Node2D) -> Vector2:
 	if target is BattleBase:
 		var b := target as BattleBase
-		return absf(_unit.global_position.x - b.get_hit_x())
-	return absf(_unit.global_position.x - target.global_position.x)
+		return Vector2(b.get_hit_x(), b.global_position.y)
+	return target.global_position
 
 
-func _find_target() -> Combatant:
+func _distance_to(target: Node2D) -> float:
+	return _unit.global_position.distance_to(_target_pos(target))
+
+
+func _find_enemy_in_radius(radius: float) -> Combatant:
 	var best: Combatant = null
-	var best_dist := INF
-	var facing_right := team == Team.PLAYER
-
+	var best_dist := radius
 	for n in get_tree().get_nodes_in_group("battle_units"):
 		if n == _unit or not (n is CharacterActor):
 			continue
 		var other: CharacterActor = n
 		if other.is_dead or other.team == team:
 			continue
-		# Only engage targets in front.
-		if facing_right and other.global_position.x < _unit.global_position.x - 8.0:
-			continue
-		if not facing_right and other.global_position.x > _unit.global_position.x + 8.0:
-			continue
-		var d := absf(other.global_position.x - _unit.global_position.x)
+		var d := _unit.global_position.distance_to(other.global_position)
 		if d < best_dist:
 			best_dist = d
 			best = other
-
+	for n in get_tree().get_nodes_in_group("battle_buildings"):
+		if not (n is BattleBuilding):
+			continue
+		var b: BattleBuilding = n
+		if b.is_dead or b.team == team:
+			continue
+		var d2 := _unit.global_position.distance_to(b.global_position)
+		if d2 < best_dist:
+			best_dist = d2
+			best = b
 	var base_target: BattleBase = enemy_base if team == Team.PLAYER else player_base
 	if base_target != null and not base_target.is_dead:
-		var bd := absf(_unit.global_position.x - base_target.get_hit_x())
-		# Prefer units when similarly close; otherwise push for the base.
-		if best == null or bd + 20.0 < best_dist:
+		var bd := _distance_to(base_target)
+		if bd < best_dist:
 			best = base_target
 	return best
 
@@ -120,13 +279,15 @@ func _try_attack(target: Combatant) -> void:
 		_start_attack(target, true)
 	elif _unit.can_basic_attack():
 		_start_attack(target, false)
+	else:
+		_play_idle()
 
 
 func _start_attack(target: Combatant, use_special: bool) -> void:
 	_busy_attack = true
 	var eff := _unit.get_effective()
+	_unit.set_facing(_target_pos(target).x >= _unit.global_position.x)
 	_unit.play_anim("attack")
-
 	if eff.is_ranged and projectiles_root != null:
 		await _ranged_attack(target, use_special)
 	else:
@@ -138,7 +299,7 @@ func _start_attack(target: Combatant, use_special: bool) -> void:
 				_unit.try_basic_attack(target)
 		_busy_attack = false
 		if is_instance_valid(_unit) and not _unit.is_dead:
-			_unit.play_anim("idle")
+			_play_idle()
 
 
 func _ranged_attack(target: Combatant, use_special: bool) -> void:
@@ -148,18 +309,15 @@ func _ranged_attack(target: Combatant, use_special: bool) -> void:
 		return
 	if not is_instance_valid(target) or target.is_dead:
 		_busy_attack = false
-		if is_instance_valid(_unit):
-			_unit.play_anim("idle")
+		_play_idle()
 		return
-
 	var color := Color(0.95, 0.75, 0.35) if team == Team.PLAYER else Color(1.0, 0.4, 0.35)
 	if use_special:
 		color = Color(0.55, 0.85, 1.0) if team == Team.PLAYER else Color(1.0, 0.55, 0.85)
-
 	var proj_script: Script = load("res://scripts/battle/projectile.gd")
 	var proj: Node2D = proj_script.new()
 	projectiles_root.add_child(proj)
-	var from := _unit.global_position + Vector2(20 if team == Team.PLAYER else -20, -50)
+	var from := _unit.global_position + Vector2(12 if team == Team.PLAYER else -12, -18)
 	var unit_ref := _unit
 	var special_flag := use_special
 	proj.call(
@@ -178,11 +336,16 @@ func _ranged_attack(target: Combatant, use_special: bool) -> void:
 			else:
 				unit_ref.try_basic_attack(target)
 	)
-	# Unlock after windup; projectile carries the hit.
 	await get_tree().create_timer(0.2).timeout
 	_busy_attack = false
 	if is_instance_valid(_unit) and not _unit.is_dead:
-		_unit.play_anim("idle")
+		_play_idle()
+
+
+func _play_idle() -> void:
+	if is_instance_valid(_unit) and not _unit.is_dead:
+		if _unit.sprite and _unit.sprite.animation != &"idle":
+			_unit.play_anim("idle")
 
 
 func _on_died() -> void:

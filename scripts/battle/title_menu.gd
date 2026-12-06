@@ -18,4 +18,4 @@ func _ready() -> void:
 		get_tree().change_scene_to_file("res://scenes/gallery.tscn")
 	)
 	var n := GameState.selected_unit_ids.size()
-	subtitle.text = "Lane battle · %d-unit loadout ready" % n
+	subtitle.text = "RTS lane battler · %d-unit loadout ready" % n

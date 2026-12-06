@@ -304,7 +304,9 @@ func _refresh_cooldowns() -> void:
 func _refresh_select_visual() -> void:
 	if battle_mode:
 		if select_ring:
-			select_ring.visible = false
+			select_ring.visible = _selected
+			select_ring.color = Color(0.35, 0.85, 1.0, 0.55) if _selected else Color(0.95, 0.85, 0.35, 0.55)
+		# Keep team tint on sprite; don't wash whole node.
 		return
 	if select_ring:
 		select_ring.visible = _selected

@@ -1,69 +1,57 @@
 # Wars on Humanity
 
-**Godot 4.7** side-view **lane battle** (Battle Cats / Miragine-style first pass) with 16 pixel units and optional gear. Play in the browser — no download.
+**Godot 4.7** side-view **RTS lane battler** — box-select units, right-click to move/attack, capture points, and place buildings across a 3-lane map with forest belts and crossings. Playable in the browser.
 
 ## Play in browser
 
 **https://continuitydev.github.io/Wars-on-humanity/**
 
-The Pages site is served under `/Wars-on-humanity/`. Godot’s Web export uses relative asset URLs (thread support OFF + GL Compatibility).
-
-Local export:
-
 ```bash
 godot --headless --export-release "Web" build/web/index.html
-# then serve build/web over HTTP(S)
 ```
 
-## How to play (lane battle)
+## How to play
 
-1. **Title** → **Play Battle** (or **Edit Loadout & Gear** first).
-2. **Deploy** units from the bottom bar (click or keys `1`–`8`). Each unit has a cost and deploy cooldown.
-3. **Gold** ticks up over time. **Upgrade Economy** raises income and wallet cap (several levels).
-4. Units walk the lane, stop at range, attack (ranged use simple projectiles). Kill enemies for bounty. Destroy the **enemy base** (right) to win; lose if your base falls.
-5. **Pause**, drag / mouse-wheel / arrow keys (`A`/`D`) to pan the camera.
-6. **Unit Gallery** on the title screen opens the old unit/item viewer.
+1. **Title** → **Play Battle** (or **Edit Loadout & Gear**). **Unit Gallery** is the unit/item viewer.
+2. **Deploy** units (`1`–`8`). They rally in front of your base (right-click base or an owned capture point to set rally).
+3. **Select** and **order** your army. Capture mid-map points for income. Build towers, walls, mines, barracks from the build bar.
+4. Destroy the enemy base to win.
 
-### Default loadout (8)
+### Controls
+
+| Input | Action |
+|-------|--------|
+| Left-drag | Box-select |
+| Left-click | Select one |
+| Shift + click/box | Add to selection |
+| Double-click | Select all of that type |
+| Ctrl+A | Select all |
+| Right-click ground | Move |
+| Right-click enemy / building / base | Attack |
+| A then click | Attack-move |
+| H | Hold |
+| Build bar + click | Place building (ghost shows valid/invalid) |
+| Esc | Cancel build / attack-move / pause |
+| Right-click your base | Set rally |
+| WASD / arrows / edge / middle-drag | Pan |
+| Mouse wheel | Zoom |
+| `1`–`8` | Deploy |
+
+### Map & systems
+
+- **3 lanes** separated by impassable forest/rocks, with **crossings**; units path with `AStarGrid2D`.
+- **Capture points**: stand uncontested ~4s; progress ring + owner color; passive gold; forward spawn chance.
+- **Buildings** (`data/buildings/*.tres`): Arrow Tower, Barricade, Gold Mine, Barracks.
+- **Enemy AI**: waves down lanes, captures/contests points, builds mines/towers near its side.
+- Balance: `data/battle/battle_balance.tres`
+
+### Default loadout
 
 Goblin Wolf Rider · Dagger Rogue · Bow Archer · Spearman · Swordswoman · Crossbow Archer · Dwarf Axe · Stone Golem
 
-Edit the squad (max 8) and optional equipment on the loadout screen. Balance numbers live in `data/battle/battle_balance.tres`.
-
-### Balance defaults (editable resource)
-
-| Knob | Default |
-|------|---------|
-| Starting gold / max | 180 / 400 |
-| Income | 12/s · upgrades ×1.35…×2.8 |
-| Economy upgrade costs | 120 · 220 · 360 · 520 |
-| Base HP | 1200 each |
-| Lane width | 2800 px |
-| Enemy budget | 80 start · +14/s (ramps) |
-| Kill bounty | ~35% of unit cost (8–70) |
-
-## Open & run (desktop)
-
-1. Install [Godot 4.7.x](https://godotengine.org/download).
-2. Open `project.godot` → **F5** (title → battle).
-
-### Gallery controls (Unit Gallery)
-
-| Key / UI | Action |
-|----------|--------|
-| `1`–`4` / `F` | Anims / flip |
-| `A` / `Q` / `R` | Basic attack / special / reset |
-| `Tab` / click unit | Select unit |
-| On-screen buttons | Same actions for browser / mouse |
-| Bag icons / `E` | Equip / use |
-| `U` | Unequip all |
-
-## Headless checks
+## Headless
 
 ```bash
-godot --path . --headless --import --quit-after 3
 godot --path . --headless --scene res://scenes/battle.tscn -- --battle-sim
-godot --path . --script res://scripts/capture_battle.gd   # needs display/xvfb
+xvfb-run -a godot --path . --script res://scripts/capture_battle.gd
 ```
-
-Artifacts: `artifacts/battle_screenshot.png`, `artifacts/battle_sim.txt`.

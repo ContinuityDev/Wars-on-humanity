@@ -1,1 +1,1 @@
-battle_sim ok spawned=8 players_alive=2 enemies_alive=8 money=164 time=8.3 pbase=1200 ebase=1200
+battle_sim ok rts+map spawned=8 players=8 enemies=11 money=400 captures=1 buildings=4 time=10.0

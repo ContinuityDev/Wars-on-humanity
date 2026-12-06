@@ -1,26 +1,27 @@
 class_name BattleBalance
 extends Resource
-## Tunable lane-battle numbers. Edit data/battle/battle_balance.tres.
+## Tunable RTS-lane battle numbers. Edit data/battle/battle_balance.tres.
 
-@export_group("Lane")
+@export_group("Field")
 @export var lane_width: float = 2800.0
-@export var ground_y: float = 450.0
-@export var player_base_x: float = 120.0
-@export var enemy_base_x: float = 2680.0
+## Vertical playable band (world Y).
+@export var field_top: float = 200.0
+@export var field_bottom: float = 520.0
+@export var lane_count: int = 3
+@export var player_base_x: float = 140.0
+@export var enemy_base_x: float = 2660.0
 @export var base_max_hp: int = 1200
-@export var unit_spawn_y_jitter: float = 8.0
+## Visual / collision scale for character scenes (sprites are large).
+@export var unit_scale: float = 0.38
+@export var unit_spawn_y_jitter: float = 18.0
 
 @export_group("Economy")
 @export var starting_money: int = 180
 @export var base_income_per_sec: float = 12.0
 @export var starting_max_money: int = 400
-## Income multiplier per economy level (index 0 = level 1).
 @export var income_mult_by_level: PackedFloat32Array = PackedFloat32Array([1.0, 1.35, 1.75, 2.2, 2.8])
-## Max wallet at each economy level.
 @export var max_money_by_level: PackedInt32Array = PackedInt32Array([400, 550, 750, 1000, 1400])
-## Cost to buy the NEXT level (from current level index).
 @export var economy_upgrade_costs: PackedInt32Array = PackedInt32Array([120, 220, 360, 520])
-## Bounty = unit.cost * bounty_cost_ratio (rounded).
 @export var bounty_cost_ratio: float = 0.35
 @export var bounty_min: int = 8
 @export var bounty_max: int = 70
@@ -29,9 +30,10 @@ extends Resource
 @export var deploy_cooldown_mult: float = 1.15
 @export var min_deploy_cooldown: float = 1.5
 @export var max_deploy_cooldown: float = 8.0
-@export var max_player_units_alive: int = 20
-@export var max_enemy_units_alive: int = 22
+@export var max_player_units_alive: int = 24
+@export var max_enemy_units_alive: int = 26
 @export var loadout_size: int = 8
+@export var rally_offset_x: float = 110.0
 
 @export_group("Enemy AI")
 @export var enemy_starting_budget: float = 80.0
@@ -43,11 +45,23 @@ extends Resource
 @export var enemy_max_spend_fraction: float = 0.65
 @export var enemy_prefer_cheap_until_sec: float = 45.0
 
-@export_group("Combat")
+@export_group("Combat / RTS")
 @export var special_use_chance: float = 0.45
 @export var projectile_speed: float = 520.0
 @export var death_despawn_delay: float = 1.1
-@export var melee_stack_gap: float = 36.0
+@export var aggro_range: float = 220.0
+@export var move_arrive_dist: float = 14.0
+@export var separation_radius: float = 28.0
+@export var separation_strength: float = 90.0
+## Multiplier on UnitStats.range_px while scaled down (keeps melee/ranged feel).
+@export var range_scale: float = 0.55
+
+@export_group("Camera")
+@export var cam_min_zoom: float = 0.55
+@export var cam_max_zoom: float = 1.35
+@export var cam_edge_scroll_px: float = 28.0
+@export var cam_edge_speed: float = 520.0
+@export var cam_key_speed: float = 560.0
 
 
 func income_for_level(level: int) -> float:
@@ -61,7 +75,6 @@ func max_money_for_level(level: int) -> int:
 
 
 func upgrade_cost_for_level(level: int) -> int:
-	## Cost to go from `level` to `level + 1`. -1 if maxed.
 	var idx := level - 1
 	if idx < 0 or idx >= economy_upgrade_costs.size():
 		return -1
@@ -79,3 +92,20 @@ func deploy_cooldown_for(cost: int) -> float:
 
 func bounty_for(cost: int) -> int:
 	return clampi(int(round(float(cost) * bounty_cost_ratio)), bounty_min, bounty_max)
+
+
+func field_mid_y() -> float:
+	return (field_top + field_bottom) * 0.5
+
+
+func lane_y(lane_index: int) -> float:
+	var n := maxi(1, lane_count)
+	var t := (float(lane_index) + 0.5) / float(n)
+	return lerpf(field_top, field_bottom, t)
+
+
+func clamp_field(pos: Vector2) -> Vector2:
+	return Vector2(
+		clampf(pos.x, player_base_x + 40.0, enemy_base_x - 40.0),
+		clampf(pos.y, field_top, field_bottom)
+	)

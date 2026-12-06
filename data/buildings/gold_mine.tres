@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/battle/building_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+building_id = "gold_mine"
+display_name = "Gold Mine"
+description = "Passive gold income."
+kind = 2
+cost = 140
+max_hp = 180
+footprint = Vector2i(1, 1)
+attack = 0
+attack_range = 0.0
+attack_cooldown = 1.0
+income_per_sec = 4.0
+deploy_cooldown_mult = 1.0
+place_near_base = true
+place_near_capture = true
+place_radius = 160.0
