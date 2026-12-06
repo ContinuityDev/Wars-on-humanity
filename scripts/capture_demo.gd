@@ -1,5 +1,5 @@
 extends SceneTree
-## Headless/editor utility: load main scene, wait a beat, save a PNG screenshot.
+## Load main scene, fire a special volley so damage numbers show, save PNG.
 ## Usage: godot --path . --script res://scripts/capture_demo.gd
 
 
@@ -15,7 +15,12 @@ func _run() -> void:
 		return
 	await process_frame
 	await process_frame
-	await create_timer(0.6).timeout
+
+	var main := get_root().get_child(get_root().get_child_count() - 1)
+	if main and main.has_method("_all_special"):
+		main._all_special()
+	await process_frame
+	await create_timer(0.45).timeout
 
 	var img: Image = get_root().get_viewport().get_texture().get_image()
 	if img == null:

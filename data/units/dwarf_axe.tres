@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="UnitStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/unit_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/special_ability.gd" id="2"]
+
+[sub_resource type="Resource" id="SpecialAbility_cleave"]
+script = ExtResource("2")
+ability_id = "cleave"
+display_name = "Cleave"
+description = "Heavy axe smash dealing 140% physical damage and stunning the target briefly."
+cooldown = 7.0
+power = 0.0
+params = {
+"damage_mult": 1.4,
+"stun_duration": 1.25
+}
+
+[resource]
+script = ExtResource("1")
+unit_id = "dwarf_axe"
+display_name = "Dwarf Axe"
+max_hp = 180
+move_speed = 90.0
+attack_cooldown = 1.05
+attack = 22
+defence = 18
+special_defence = 10
+is_ranged = false
+range_px = 70.0
+special = SubResource("SpecialAbility_cleave")

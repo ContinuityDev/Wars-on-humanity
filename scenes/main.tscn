@@ -1,10 +1,11 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/main_demo.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/characters/DwarfAxe.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://scenes/characters/SkeletonScythe.tscn" id="3"]
 [ext_resource type="PackedScene" path="res://scenes/characters/CrossbowArcher.tscn" id="4"]
 [ext_resource type="PackedScene" path="res://scenes/characters/Swordswoman.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://scenes/target_dummy.tscn" id="6"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1")
@@ -25,7 +26,7 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -210.0
+offset_top = -250.0
 grow_horizontal = 2
 grow_vertical = 0
 color = Color(0.22, 0.28, 0.24, 1)
@@ -35,62 +36,77 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -212.0
-offset_bottom = -210.0
+offset_top = -252.0
+offset_bottom = -250.0
 grow_horizontal = 2
 grow_vertical = 0
 color = Color(0.35, 0.42, 0.36, 1)
 
 [node name="Characters" type="Node2D" parent="."]
-position = Vector2(0, 430)
+position = Vector2(0, 390)
 
 [node name="DwarfAxe" parent="Characters" instance=ExtResource("2")]
-position = Vector2(190, 0)
-scale = Vector2(0.85, 0.85)
+position = Vector2(150, 0)
+scale = Vector2(0.72, 0.72)
 
 [node name="SkeletonScythe" parent="Characters" instance=ExtResource("3")]
-position = Vector2(490, 0)
-scale = Vector2(0.85, 0.85)
+position = Vector2(390, 0)
+scale = Vector2(0.72, 0.72)
 
 [node name="CrossbowArcher" parent="Characters" instance=ExtResource("4")]
-position = Vector2(790, 0)
-scale = Vector2(0.9, 0.9)
+position = Vector2(630, 0)
+scale = Vector2(0.78, 0.78)
 
 [node name="Swordswoman" parent="Characters" instance=ExtResource("5")]
-position = Vector2(1090, 0)
-scale = Vector2(0.85, 0.85)
+position = Vector2(870, 0)
+scale = Vector2(0.72, 0.72)
+
+[node name="TargetDummy" parent="." instance=ExtResource("6")]
+position = Vector2(1120, 390)
 
 [node name="UI" type="CanvasLayer" parent="."]
 
 [node name="Title" type="Label" parent="UI"]
 offset_left = 24.0
-offset_top = 16.0
-offset_right = 700.0
-offset_bottom = 52.0
+offset_top = 10.0
+offset_right = 720.0
+offset_bottom = 42.0
 theme_override_colors/font_color = Color(0.95, 0.96, 0.98, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 26
 text = "Pixel Character Sprites"
 
 [node name="Instructions" type="Label" parent="UI"]
 offset_left = 24.0
-offset_top = 56.0
-offset_right = 900.0
-offset_bottom = 120.0
+offset_top = 44.0
+offset_right = 980.0
+offset_bottom = 96.0
 theme_override_colors/font_color = Color(0.82, 0.86, 0.9, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
 theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 16
-text = "1 Idle (loop)   2 Run (loop)   3 Attack   4 Death   F Flip facing"
+theme_override_font_sizes/font_size = 14
+text = "1 Idle  2 Run  3 Attack anim  4 Death  F Flip
+A Basic attack dummy  Q Special ability  R Reset combat"
 
 [node name="StatusLabel" type="Label" parent="UI"]
 offset_left = 24.0
-offset_top = 100.0
-offset_right = 700.0
-offset_bottom = 128.0
+offset_top = 98.0
+offset_right = 760.0
+offset_bottom = 122.0
 theme_override_colors/font_color = Color(0.7, 0.9, 0.75, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
 theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 16
-text = "Animation: idle  |  Facing: right"
+theme_override_font_sizes/font_size = 14
+text = "Anim: idle | Facing: right | Dummy HP: 500/500"
+
+[node name="CombatLog" type="Label" parent="UI"]
+offset_left = 780.0
+offset_top = 12.0
+offset_right = 1260.0
+offset_bottom = 180.0
+theme_override_colors/font_color = Color(0.78, 0.84, 0.9, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 12
+text = "Combat log"

@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="UnitStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/unit_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/special_ability.gd" id="2"]
+
+[sub_resource type="Resource" id="SpecialAbility_siphon"]
+script = ExtResource("2")
+ability_id = "soul_siphon"
+display_name = "Soul Siphon"
+description = "Scythe drain dealing special damage and healing for 50% of damage dealt."
+cooldown = 6.0
+power = 26.0
+params = {
+"heal_ratio": 0.5
+}
+
+[resource]
+script = ExtResource("1")
+unit_id = "skeleton_scythe"
+display_name = "Skeleton Scythe"
+max_hp = 90
+move_speed = 145.0
+attack_cooldown = 0.7
+attack = 20
+defence = 6
+special_defence = 8
+is_ranged = false
+range_px = 110.0
+special = SubResource("SpecialAbility_siphon")

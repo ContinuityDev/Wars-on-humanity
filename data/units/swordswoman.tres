@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="UnitStats" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/unit_stats.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/special_ability.gd" id="2"]
+
+[sub_resource type="Resource" id="SpecialAbility_parry"]
+script = ExtResource("2")
+ability_id = "parry_riposte"
+display_name = "Parry Riposte"
+description = "Raise guard (+12 DEF for 2.5s) and immediately riposte for 125% physical damage."
+cooldown = 6.5
+power = 0.0
+params = {
+"defence_bonus": 12,
+"buff_duration": 2.5,
+"riposte_mult": 1.25
+}
+
+[resource]
+script = ExtResource("1")
+unit_id = "swordswoman"
+display_name = "Swordswoman"
+max_hp = 120
+move_speed = 120.0
+attack_cooldown = 0.85
+attack = 18
+defence = 12
+special_defence = 12
+is_ranged = false
+range_px = 80.0
+special = SubResource("SpecialAbility_parry")
