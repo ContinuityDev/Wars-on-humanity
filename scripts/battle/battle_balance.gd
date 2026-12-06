@@ -4,18 +4,21 @@ extends Resource
 
 @export_group("Field")
 @export var lane_width: float = 2800.0
-## Tall playable band — fills the view between HUD and bottom panel.
-@export var field_top: float = 40.0
-@export var field_bottom: float = 900.0
+## World height ~3× viewport so the camera scrolls freely up/down.
+@export var field_top: float = 0.0
+@export var field_bottom: float = 2160.0
 @export var lane_count: int = 3
 @export var player_base_x: float = 140.0
 @export var enemy_base_x: float = 2660.0
 @export var base_max_hp: int = 1200
 @export var unit_scale: float = 0.36
-@export var unit_spawn_y_jitter: float = 22.0
-@export var cell_size: float = 28.0
-## Half-height of each dirt lane in cells.
+@export var unit_spawn_y_jitter: float = 28.0
+@export var cell_size: float = 24.0
+## Half-height of each dirt lane in cells (legacy straight lanes; organic uses path radius).
 @export var lane_half_cells: int = 3
+## Base carve radius (cells) for winding dirt routes.
+@export var lane_path_radius: float = 3.2
+@export var map_seed: int = 42
 @export var formation_spacing: float = 44.0
 
 @export_group("Economy")
@@ -59,11 +62,23 @@ extends Resource
 @export var range_scale: float = 0.55
 
 @export_group("Camera")
-@export var cam_min_zoom: float = 0.45
-@export var cam_max_zoom: float = 1.25
+@export var cam_min_zoom: float = 0.35
+@export var cam_max_zoom: float = 1.35
 @export var cam_edge_scroll_px: float = 28.0
-@export var cam_edge_speed: float = 560.0
-@export var cam_key_speed: float = 600.0
+@export var cam_edge_speed: float = 620.0
+@export var cam_key_speed: float = 680.0
+
+@export_group("Team Colors")
+## Player UI / captures / minimap (units keep natural art). Matches maroon banners.
+@export var team_player_color: Color = Color(0.82, 0.28, 0.34, 1.0)
+## Enemy UI / captures / minimap / projectile accent.
+@export var team_enemy_color: Color = Color(0.38, 0.58, 0.98, 1.0)
+## Multiply tint on enemy unit sprites (readable blue, not a flat fill).
+@export var team_enemy_unit_modulate: Color = Color(0.55, 0.72, 1.22, 1.0)
+## Multiply tint on enemy buildings / base.
+@export var team_enemy_building_modulate: Color = Color(0.62, 0.78, 1.25, 1.0)
+## Unit/building selection ring (neutral so it stays clear on both teams).
+@export var team_selection_color: Color = Color(0.45, 0.95, 0.55, 0.55)
 
 
 func income_for_level(level: int) -> float:

@@ -42,11 +42,12 @@ godot --headless --export-release "Web" build/web/index.html
 
 ### Map & systems
 
-- **Tall 3-lane field** fills the view between HUD and bottom panel. Dirt road tiles match the pathing grid; tree/rock belts are impassable; crossings are clear gaps. Camera pans and zooms.
+- **Tall organic map** (~3× viewport height): three winding dirt routes with forks, chokepoints, and clearings for captures; grass + irregular forest/rock masses; pathing grid matches the baked art (`map_seed` in balance). Camera pans freely and the minimap covers the full world.
 - **Capture points**: flag + owner ring + progress arc (label on hover / while capturing).
 - **Buildings** have **4 levels** (3 upgrades). See defaults below.
 - **Enemy AI**: waves, captures, builds, and upgrades its structures (red-tinted art).
 - Balance: `data/battle/battle_balance.tres`
+- **Team colors** (edit in `battle_balance.tres` / `TeamColors`): player = maroon/red (HUD, captures, minimap; units keep natural art), enemy = medium blue tint on units/buildings plus matching HUD.
 
 ### Building art
 

@@ -13,6 +13,7 @@ func _ready() -> void:
 	balance = load("res://data/battle/battle_balance.tres") as BattleBalance
 	if balance == null:
 		balance = BattleBalance.new()
+	TeamColors.apply_from_balance(balance)
 	if selected_unit_ids.is_empty():
 		selected_unit_ids = UnitRoster.DEFAULT_LOADOUT.duplicate()
 	_sanitize_loadout()

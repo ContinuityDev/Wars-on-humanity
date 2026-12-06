@@ -1,29 +1,39 @@
 class_name BattleMap
 extends Node2D
-## Tall 3-lane field. Visuals are baked 1:1 with the walkability grid.
+## Tall organic battlefield. Walkability grid and baked art share one seed.
 
 var balance: BattleBalance
-var cell_size: float = 28.0
+var cell_size: float = 24.0
 var origin: Vector2 = Vector2.ZERO
 var size_cells: Vector2i = Vector2i.ZERO
 
-var _blocked: Dictionary = {}
+var _blocked: Dictionary = {} ## Vector2i -> true (impassable)
+var _water: Dictionary = {} ## decorative blocked water cells
 var _crossings: Array[Vector2] = []
+var _clearings: Array[Vector2] = []
+var _lane_polylines: Array = [] ## Array of PackedVector2Array (world)
 var _sprite: Sprite2D
+var _rng := RandomNumberGenerator.new()
+var _seed: int = 42
 
 
 func setup(p_balance: BattleBalance) -> void:
 	balance = p_balance
 	cell_size = balance.cell_size
+	_seed = balance.map_seed
+	_rng.seed = _seed
 	origin = Vector2(0.0, balance.field_top)
 	var world_w := balance.lane_width
 	var world_h := balance.field_bottom - balance.field_top
 	size_cells = Vector2i(int(ceil(world_w / cell_size)), int(ceil(world_h / cell_size)))
 	_blocked.clear()
+	_water.clear()
 	_crossings.clear()
+	_clearings.clear()
+	_lane_polylines.clear()
 	if _sprite != null:
 		_sprite.queue_free()
-	_carve_lanes_and_crossings()
+	_generate_organic_map()
 	_bake_visuals()
 
 
@@ -74,7 +84,8 @@ func find_path(from_world: Vector2, to_world: Vector2) -> PackedVector2Array:
 	came[a] = a
 	var found := false
 	var guard := 0
-	while not q.is_empty() and guard < 12000:
+	var limit := size_cells.x * size_cells.y + 2000
+	while not q.is_empty() and guard < limit:
 		guard += 1
 		var cur: Vector2i = q.pop_front()
 		if cur == b:
@@ -109,17 +120,40 @@ func lane_y(lane_index: int) -> float:
 	return balance.lane_y(lane_index)
 
 
+func lane_spawn_world(team: int, lane_index: int) -> Vector2:
+	## Point on the organic route near the team's base.
+	if _lane_polylines.is_empty():
+		var y := lane_y(lane_index)
+		var x := balance.player_base_x + 80.0 if team == 0 else balance.enemy_base_x - 80.0
+		return nearest_walkable_world(Vector2(x, y))
+	var idx := clampi(lane_index, 0, _lane_polylines.size() - 1)
+	var poly: PackedVector2Array = _lane_polylines[idx]
+	if poly.is_empty():
+		return nearest_walkable_world(Vector2(balance.field_mid_y(), lane_y(lane_index)))
+	var t := 0.04 if team == 0 else 0.96
+	var i := clampi(int(t * float(poly.size() - 1)), 0, poly.size() - 1)
+	return nearest_walkable_world(poly[i])
+
+
+func clearing_points() -> Array[Vector2]:
+	return _clearings.duplicate()
+
+
 func random_crossing() -> Vector2:
 	if _crossings.is_empty():
-		return Vector2(balance.lane_width * 0.5, balance.field_mid_y())
-	return _crossings[randi() % _crossings.size()]
+		return nearest_walkable_world(Vector2(balance.lane_width * 0.5, balance.field_mid_y()))
+	return _crossings[_rng.randi() % _crossings.size()]
+
+
+func nearest_walkable_world(pos: Vector2) -> Vector2:
+	return cell_to_world_center(nearest_walkable(world_to_cell(pos)))
 
 
 func nearest_walkable(c: Vector2i) -> Vector2i:
 	c = _clamp_cell(c)
 	if is_walkable(c):
 		return c
-	for r in 10:
+	for r in 14:
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
 				var n := _clamp_cell(c + Vector2i(dx, dy))
@@ -132,105 +166,239 @@ func _clamp_cell(c: Vector2i) -> Vector2i:
 	return Vector2i(clampi(c.x, 0, size_cells.x - 1), clampi(c.y, 0, size_cells.y - 1))
 
 
-func _carve_lanes_and_crossings() -> void:
+func _generate_organic_map() -> void:
+	# Everything starts blocked (forest).
 	for y in size_cells.y:
 		for x in size_cells.x:
 			_blocked[Vector2i(x, y)] = true
 
-	var half := balance.lane_half_cells
-	for lane_i in balance.lane_count:
-		var wy := balance.lane_y(lane_i)
-		var cy := world_to_cell(Vector2(0, wy)).y
-		for y in range(cy - half, cy + half + 1):
-			for x in size_cells.x:
-				_blocked.erase(Vector2i(x, y))
+	var n_lanes := maxi(1, balance.lane_count)
+	# Build winding polylines then carve with variable radius.
+	for lane_i in n_lanes:
+		var poly := _make_lane_polyline(lane_i, n_lanes)
+		_lane_polylines.append(poly)
+		_carve_polyline(poly, balance.lane_path_radius, true)
 
-	# Crossings: clear vertical corridors between adjacent lanes
-	var gap := 3
-	var x := 7
-	while x < size_cells.x - 5:
-		for lane_i in balance.lane_count - 1:
-			var y0 := world_to_cell(Vector2(0, balance.lane_y(lane_i))).y
-			var y1 := world_to_cell(Vector2(0, balance.lane_y(lane_i + 1))).y
-			var lo := mini(y0, y1) - half
-			var hi := maxi(y0, y1) + half
-			for yy in range(lo, hi + 1):
-				for xx in range(x, x + gap):
-					_blocked.erase(Vector2i(xx, yy))
-			_crossings.append(cell_to_world_center(Vector2i(x + 1, int((y0 + y1) * 0.5))))
-		x += 13
+	# Cross-paths that fork/rejoin between adjacent lanes
+	var cross_xs: Array[float] = [0.18, 0.32, 0.48, 0.62, 0.78]
+	for xi in cross_xs.size():
+		var xt := cross_xs[xi]
+		for lane_i in n_lanes - 1:
+			var a := _sample_poly(_lane_polylines[lane_i], xt)
+			var b := _sample_poly(_lane_polylines[lane_i + 1], xt + (0.03 if xi % 2 == 0 else -0.03))
+			var connector := _make_connector(a, b)
+			var radius := 2.0 if xi % 2 == 1 else 3.0 # chokepoint vs open
+			_carve_polyline(connector, radius, false)
+			_crossings.append(cell_to_world_center(world_to_cell((a + b) * 0.5)))
+
+	# Clearings for capture points along routes
+	var clearing_specs: Array[Dictionary] = [
+		{"lane": 0, "t": 0.28, "r": 5.0},
+		{"lane": 1, "t": 0.50, "r": 6.0},
+		{"lane": 2, "t": 0.72, "r": 5.0},
+		{"lane": 2, "t": 0.38, "r": 4.5},
+		{"lane": 0, "t": 0.62, "r": 4.5},
+	]
+	for spec in clearing_specs:
+		var li: int = clampi(int(spec.lane), 0, n_lanes - 1)
+		var p := _sample_poly(_lane_polylines[li], float(spec.t))
+		_carve_disk(world_to_cell(p), float(spec.r))
+		_clearings.append(nearest_walkable_world(p))
+
+	# Base plazas
+	_carve_disk(world_to_cell(Vector2(balance.player_base_x, balance.field_mid_y())), 7.0)
+	_carve_disk(world_to_cell(Vector2(balance.enemy_base_x, balance.field_mid_y())), 7.0)
+	for lane_i in n_lanes:
+		_carve_disk(world_to_cell(lane_spawn_world(0, lane_i)), 4.0)
+		_carve_disk(world_to_cell(lane_spawn_world(1, lane_i)), 4.0)
+
+	# Pond + bridge between lane 0 and 1 on the left-middle
+	_place_pond_and_bridge()
 
 
-func _bake_visuals() -> void:
-	var cs := int(cell_size)
-	var img := Image.create(size_cells.x * cs, size_cells.y * cs, false, Image.FORMAT_RGBA8)
-	# Soft grass base
-	img.fill(Color(0.16, 0.23, 0.13, 1.0))
+func _make_lane_polyline(lane_i: int, n_lanes: int) -> PackedVector2Array:
+	var base_y := balance.lane_y(lane_i)
+	var amp := (balance.field_bottom - balance.field_top) * 0.055
+	var poly := PackedVector2Array()
+	var steps := 48
+	for s in steps + 1:
+		var t := float(s) / float(steps)
+		var x := lerpf(40.0, balance.lane_width - 40.0, t)
+		# Layered sines + seed offset for organic wobble; lanes stay roughly separated.
+		var phase := float(lane_i) * 1.7 + float(_seed) * 0.01
+		var wobble := sin(t * TAU * 1.5 + phase) * amp
+		wobble += sin(t * TAU * 3.2 + phase * 1.3) * amp * 0.35
+		wobble += (_hash01(lane_i * 97 + s * 13 + _seed) - 0.5) * amp * 0.55
+		# Slight vertical bias so lanes fan
+		var fan := (float(lane_i) - float(n_lanes - 1) * 0.5) * amp * 0.15
+		var y := clampf(base_y + wobble + fan, balance.field_top + 60.0, balance.field_bottom - 60.0)
+		# Occasional choke: pinch happens via radius; widen mid-clearings via disk.
+		poly.append(Vector2(x, y))
+	return poly
 
+
+func _make_connector(a: Vector2, b: Vector2) -> PackedVector2Array:
+	var mid := (a + b) * 0.5
+	var offset := Vector2(-(b.y - a.y), b.x - a.x).normalized() * (_hash01(int(a.x) + _seed) - 0.5) * 80.0
+	var poly := PackedVector2Array()
+	for s in 12:
+		var t := float(s) / 11.0
+		var p := a.lerp(b, t)
+		# Quadratic bend
+		var bent := p.lerp(mid + offset, sin(t * PI) * 0.55)
+		poly.append(bent)
+	return poly
+
+
+func _sample_poly(poly: PackedVector2Array, t: float) -> Vector2:
+	if poly.is_empty():
+		return Vector2(balance.lane_width * 0.5, balance.field_mid_y())
+	var tt := clampf(t, 0.0, 1.0)
+	var f := tt * float(poly.size() - 1)
+	var i := clampi(int(floor(f)), 0, poly.size() - 2)
+	return poly[i].lerp(poly[i + 1], f - float(i))
+
+
+func _carve_polyline(poly: PackedVector2Array, base_radius_cells: float, vary: bool) -> void:
+	if poly.is_empty():
+		return
+	for i in poly.size():
+		var t := float(i) / float(maxi(1, poly.size() - 1))
+		var r := base_radius_cells
+		if vary:
+			# Widen mid-route, pinch near 0.35/0.7 for chokepoints
+			var pinch := 1.0
+			if absf(t - 0.35) < 0.05 or absf(t - 0.68) < 0.05:
+				pinch = 0.55
+			elif absf(t - 0.5) < 0.08:
+				pinch = 1.35
+			r = base_radius_cells * pinch
+			r += (_hash01(i * 17 + _seed) - 0.5) * 0.8
+		_carve_disk(world_to_cell(poly[i]), maxf(1.2, r))
+		# Also carve between consecutive points so the path is continuous
+		if i > 0:
+			var steps := int(poly[i - 1].distance_to(poly[i]) / (cell_size * 0.6)) + 1
+			for s in steps:
+				var p: Vector2 = poly[i - 1].lerp(poly[i], float(s) / float(steps))
+				_carve_disk(world_to_cell(p), maxf(1.2, r * 0.9))
+
+
+func _carve_disk(center: Vector2i, radius_cells: float) -> void:
+	var r := int(ceil(radius_cells))
+	var r2 := radius_cells * radius_cells
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			# Soft irregular edge via hash
+			var d2 := float(dx * dx + dy * dy)
+			var jitter := (_hash01(center.x * 31 + center.y * 17 + dx * 3 + dy * 7 + _seed) - 0.5) * 1.2
+			if d2 <= (radius_cells + jitter) * (radius_cells + jitter) or d2 <= r2 * 0.55:
+				var c := _clamp_cell(center + Vector2i(dx, dy))
+				_blocked.erase(c)
+				_water.erase(c)
+
+
+func _place_pond_and_bridge() -> void:
+	# Pond nestled between lane 0 and 1 around x~35%
+	var a := _sample_poly(_lane_polylines[0], 0.40) if _lane_polylines.size() > 0 else Vector2(1000, 400)
+	var b := _sample_poly(_lane_polylines[mini(1, _lane_polylines.size() - 1)], 0.42) if _lane_polylines.size() > 1 else a + Vector2(0, 200)
+	var pond_c := (a + b) * 0.5 + Vector2(40, 0)
+	var pc := world_to_cell(pond_c)
+	var pr := 5
+	for dy in range(-pr, pr + 1):
+		for dx in range(-pr - 1, pr + 2):
+			var d2 := float(dx * dx) / 1.6 + float(dy * dy)
+			if d2 <= float(pr * pr) * 0.95:
+				var c := _clamp_cell(pc + Vector2i(dx, dy))
+				if _blocked.has(c) or true:
+					# Water is impassable unless bridge
+					_blocked[c] = true
+					_water[c] = true
+	# Bridge: carve a short dirt strip through the pond connecting the two lanes
+	var bridge := _make_connector(a, b)
+	_carve_polyline(bridge, 1.6, false)
+	for p in bridge:
+		_water.erase(world_to_cell(p))
+
+
+func _hash01(n: int) -> float:
+	var x := n * 374761393 + _seed * 668265263
+	x = (x ^ (x >> 13)) * 1274126177
+	return float(x & 0xFFFFFF) / float(0xFFFFFF)
+
+
+func _build_edge_dist() -> PackedInt32Array:
+	## Multi-source BFS: distance (cells) from nearest walkable. Fast falloff field.
+	var total := size_cells.x * size_cells.y
+	var dist := PackedInt32Array()
+	dist.resize(total)
+	dist.fill(99)
+	var q: Array[Vector2i] = []
 	for y in size_cells.y:
 		for x in size_cells.x:
 			var c := Vector2i(x, y)
-			var px := x * cs
-			var py := y * cs
 			if is_walkable(c):
-				_paint_dirt(img, px, py, cs, c)
-			else:
-				_paint_forest(img, px, py, cs, c)
+				dist[y * size_cells.x + x] = 0
+				q.append(c)
+	var head := 0
+	while head < q.size():
+		var cur: Vector2i = q[head]
+		head += 1
+		var cd: int = dist[cur.y * size_cells.x + cur.x]
+		if cd >= 5:
+			continue
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = cur + d
+			if n.x < 0 or n.y < 0 or n.x >= size_cells.x or n.y >= size_cells.y:
+				continue
+			var ni: int = n.y * size_cells.x + n.x
+			if dist[ni] > cd + 1:
+				dist[ni] = cd + 1
+				q.append(n)
+	return dist
 
-	var tex := ImageTexture.create_from_image(img)
+
+func _bake_visuals() -> void:
+	## Bake 1px/cell then nearest-scale — keeps pathing 1:1 and stays fast.
+	var edge := _build_edge_dist()
+	var low := Image.create(size_cells.x, size_cells.y, false, Image.FORMAT_RGBA8)
+	for y in size_cells.y:
+		for x in size_cells.x:
+			var c := Vector2i(x, y)
+			var n := _hash01(x * 19 + y * 47 + _seed)
+			var col: Color
+			if _water.has(c) and not is_walkable(c):
+				col = Color(0.18, 0.34 + n * 0.08, 0.50 + n * 0.08, 1.0)
+			elif is_walkable(c):
+				col = Color(0.48 + n * 0.06, 0.38 + n * 0.04, 0.24, 1.0)
+				# Soft edge tint toward grass
+				for d in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
+					var nb: Vector2i = c + d
+					if nb.x < 0 or nb.y < 0 or nb.x >= size_cells.x or nb.y >= size_cells.y or not is_walkable(nb):
+						col = col.lerp(Color(0.30, 0.34, 0.18, 1.0), 0.35)
+						break
+			else:
+				var d: int = edge[y * size_cells.x + x]
+				var shade := 0.09 + float((x * 13 + y * 7) % 5) * 0.012
+				col = Color(shade, shade + 0.10, shade * 0.65, 1.0)
+				var density := 0.12 + float(d) * 0.17
+				var roll := _hash01(x * 53 + y * 91 + _seed)
+				if roll <= density:
+					if ((x * 3 + y * 5 + _seed) % 7) == 0:
+						col = Color(0.40, 0.42, 0.44, 1.0) # rock
+					elif ((x + y * 2) % 6) == 0:
+						col = Color(0.12, 0.30, 0.12, 1.0) # bush
+					else:
+						col = Color(0.07, 0.26, 0.10, 1.0) if (x + y) % 2 == 0 else Color(0.10, 0.32, 0.12, 1.0)
+				elif d <= 2 and roll > 0.7:
+					col = Color(0.14, 0.30, 0.12, 1.0) # fringe tuft
+			low.set_pixel(x, y, col)
+
+	var cs := int(cell_size)
+	low.resize(size_cells.x * cs, size_cells.y * cs, Image.INTERPOLATE_NEAREST)
+	var tex := ImageTexture.create_from_image(low)
 	_sprite = Sprite2D.new()
 	_sprite.texture = tex
 	_sprite.centered = false
 	_sprite.position = origin
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_sprite)
-
-
-func _paint_dirt(img: Image, px: int, py: int, cs: int, cell: Vector2i) -> void:
-	var n := ((cell.x * 17 + cell.y * 31) % 7) / 7.0
-	var base := Color(0.46, 0.36, 0.23, 1.0).lightened(n * 0.10 - 0.04)
-	_fill_rect(img, px, py, cs, cs, base)
-	# Texture speckles
-	if ((cell.x + cell.y) % 3) == 0:
-		_fill_rect(img, px + cs / 3, py + cs / 2, 3, 2, Color(0.55, 0.43, 0.28, 1.0))
-	if ((cell.x * 5 + cell.y) % 5) == 0:
-		_fill_rect(img, px + cs / 2, py + cs / 4, 2, 2, Color(0.38, 0.28, 0.18, 1.0))
-	# Dark edge toward forest so lanes read clearly
-	var edge := Color(0.28, 0.20, 0.12, 1.0)
-	if not is_walkable(cell + Vector2i(0, -1)):
-		_fill_rect(img, px, py, cs, 3, edge)
-	if not is_walkable(cell + Vector2i(0, 1)):
-		_fill_rect(img, px, py + cs - 3, cs, 3, edge)
-	if not is_walkable(cell + Vector2i(-1, 0)):
-		_fill_rect(img, px, py, 3, cs, edge)
-	if not is_walkable(cell + Vector2i(1, 0)):
-		_fill_rect(img, px + cs - 3, py, 3, cs, edge)
-
-
-func _paint_forest(img: Image, px: int, py: int, cs: int, cell: Vector2i) -> void:
-	var shade := 0.08 + float((cell.x * 13 + cell.y * 7) % 5) * 0.018
-	_fill_rect(img, px, py, cs, cs, Color(shade, shade + 0.09, shade * 0.65, 1.0))
-	var cx := px + cs / 2
-	var cy := py + cs / 2 + 2
-	if ((cell.x * 3 + cell.y * 5) % 5) == 0:
-		# Rock cluster
-		_fill_rect(img, cx - 7, cy - 3, 14, 9, Color(0.40, 0.42, 0.44, 1.0))
-		_fill_rect(img, cx - 2, cy - 8, 8, 6, Color(0.48, 0.50, 0.52, 1.0))
-	else:
-		# Tree: trunk + dual canopy
-		_fill_rect(img, cx - 2, cy - 1, 5, 9, Color(0.30, 0.18, 0.10, 1.0))
-		var s := 15 + ((cell.x + cell.y) % 3) * 2
-		var leaf := Color(0.09, 0.28, 0.12, 1.0) if (cell.x + cell.y) % 2 == 0 else Color(0.07, 0.24, 0.10, 1.0)
-		_fill_rect(img, cx - s / 2, cy - s + 2, s, s, leaf)
-		_fill_rect(img, cx - s / 4, cy - s - 2, int(s * 0.7), int(s * 0.7), Color(0.13, 0.34, 0.15, 1.0))
-
-
-func _fill_rect(img: Image, x: int, y: int, w: int, h: int, color: Color) -> void:
-	var iw := img.get_width()
-	var ih := img.get_height()
-	var rx := maxi(0, x)
-	var ry := maxi(0, y)
-	var rw := mini(iw, x + w) - rx
-	var rh := mini(ih, y + h) - ry
-	if rw > 0 and rh > 0:
-		img.fill_rect(Rect2i(rx, ry, rw, rh), color)

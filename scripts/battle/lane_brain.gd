@@ -51,7 +51,7 @@ func configure(
 		_unit.add_to_group("battle_enemy")
 		_unit.set_facing(false)
 		if _unit.sprite:
-			_unit.sprite.modulate = Color(1.0, 0.62, 0.62, 1.0)
+			_unit.sprite.modulate = TeamColors.unit_modulate(Team.ENEMY)
 	_unit.died.connect(_on_died)
 	order = Order.IDLE
 
@@ -311,9 +311,7 @@ func _ranged_attack(target: Combatant, use_special: bool) -> void:
 		_busy_attack = false
 		_play_idle()
 		return
-	var color := Color(0.95, 0.75, 0.35) if team == Team.PLAYER else Color(1.0, 0.4, 0.35)
-	if use_special:
-		color = Color(0.55, 0.85, 1.0) if team == Team.PLAYER else Color(1.0, 0.55, 0.85)
+	var color := TeamColors.projectile(team, use_special)
 	var proj_script: Script = load("res://scripts/battle/projectile.gd")
 	var proj: Node2D = proj_script.new()
 	projectiles_root.add_child(proj)

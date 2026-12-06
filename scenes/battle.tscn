@@ -54,7 +54,7 @@ theme_override_constants/separation = 2
 [node name="PlayerBaseLabel" type="Label" parent="UI/TopBar/Row/PlayerBaseBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
-theme_override_colors/font_color = Color(0.55, 0.8, 1, 1)
+theme_override_colors/font_color = Color(0.9, 0.45, 0.42, 1)
 text = "Your Base"
 horizontal_alignment = 1
 
@@ -72,7 +72,7 @@ theme_override_constants/separation = 2
 [node name="EnemyBaseLabel" type="Label" parent="UI/TopBar/Row/EnemyBaseBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 11
-theme_override_colors/font_color = Color(1, 0.55, 0.5, 1)
+theme_override_colors/font_color = Color(0.5, 0.7, 1, 1)
 text = "Enemy Base"
 horizontal_alignment = 1
 
@@ -101,7 +101,7 @@ text = "Pause"
 [node name="SelectBox" type="ColorRect" parent="UI"]
 visible = false
 mouse_filter = 2
-color = Color(0.35, 0.75, 1, 0.18)
+color = Color(0.45, 0.95, 0.55, 0.18)
 
 [node name="BottomPanel" type="PanelContainer" parent="UI"]
 anchors_preset = 12

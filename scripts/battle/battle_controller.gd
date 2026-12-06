@@ -88,6 +88,7 @@ var enemy_upgrade_cd: float = 12.0
 
 func _ready() -> void:
 	balance = GameState.balance if GameState.balance else BattleBalance.new()
+	TeamColors.apply_from_balance(balance)
 	_loadout = GameState.selected_unit_ids.duplicate()
 	if _loadout.is_empty():
 		_loadout = UnitRoster.DEFAULT_LOADOUT.duplicate()
@@ -140,33 +141,37 @@ func _setup_world() -> void:
 	_spawn_capture_points()
 
 	camera.position = Vector2(640, balance.field_mid_y())
-	camera.zoom = Vector2(0.85, 0.85)
+	camera.zoom = Vector2(0.75, 0.75)
 	camera.make_current()
+	_clamp_camera()
 
 
 func _spawn_capture_points() -> void:
 	_capture_points.clear()
-	var spots: Array[Vector2] = [
-		Vector2(balance.lane_width * 0.28, balance.lane_y(0)),
-		Vector2(balance.lane_width * 0.50, balance.lane_y(1)),
-		Vector2(balance.lane_width * 0.72, balance.lane_y(2)),
-		Vector2(balance.lane_width * 0.40, balance.lane_y(2)),
-		Vector2(balance.lane_width * 0.60, balance.lane_y(0)),
-	]
-	# Snap to walkable
+	var spots: Array[Vector2] = []
+	if map:
+		spots = map.clearing_points()
+	if spots.is_empty():
+		spots = [
+			Vector2(balance.lane_width * 0.28, balance.lane_y(0)),
+			Vector2(balance.lane_width * 0.50, balance.lane_y(1)),
+			Vector2(balance.lane_width * 0.72, balance.lane_y(2)),
+			Vector2(balance.lane_width * 0.40, balance.lane_y(2)),
+			Vector2(balance.lane_width * 0.62, balance.lane_y(0)),
+		]
 	for i in spots.size():
+		var pos: Vector2 = spots[i]
 		if map:
-			var cell: Vector2i = map.nearest_walkable(map.world_to_cell(spots[i]))
-			spots[i] = map.cell_to_world_center(cell)
+			pos = map.nearest_walkable_world(pos)
 		var cp := CapturePoint.new()
 		world.add_child(cp)
-		cp.setup("cp_%d" % i, spots[i], 52.0, 4.0, 3.5)
+		cp.setup("cp_%d" % i, pos, 52.0, 4.0, 3.5)
 		_capture_points.append(cp)
 
 
 func _setup_markers() -> void:
-	_move_marker = _make_marker(Color(0.4, 0.95, 0.55, 0.85))
-	_rally_marker = _make_marker(Color(0.45, 0.75, 1.0, 0.7))
+	_move_marker = _make_marker(TeamColors.with_alpha(TeamColors.selection, 0.85))
+	_rally_marker = _make_marker(TeamColors.with_alpha(TeamColors.player, 0.75))
 	_rally_marker.scale = Vector2(0.85, 0.85)
 
 
@@ -198,6 +203,12 @@ func _setup_ui() -> void:
 	bottom_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	help_panel.visible = false
 	building_info.visible = false
+	var p_lab := get_node_or_null("UI/TopBar/Row/PlayerBaseBox/PlayerBaseLabel") as Label
+	var e_lab := get_node_or_null("UI/TopBar/Row/EnemyBaseBox/EnemyBaseLabel") as Label
+	if p_lab:
+		p_lab.add_theme_color_override("font_color", TeamColors.player.lightened(0.25))
+	if e_lab:
+		e_lab.add_theme_color_override("font_color", TeamColors.enemy.lightened(0.2))
 	_show_units_tab()
 	_setup_minimap()
 
@@ -383,11 +394,12 @@ func _update_camera(delta: float) -> void:
 
 func _clamp_camera() -> void:
 	var half := get_viewport().get_visible_rect().size * 0.5 / camera.zoom
-	camera.position.x = clampf(camera.position.x, half.x - 80.0, balance.lane_width - half.x + 80.0)
+	# Free 2D pan across the full tall world (with a little margin).
+	camera.position.x = clampf(camera.position.x, half.x - 40.0, balance.lane_width - half.x + 40.0)
 	camera.position.y = clampf(
 		camera.position.y,
-		balance.field_top + half.y * 0.35,
-		balance.field_bottom - half.y * 0.25
+		balance.field_top + half.y - 20.0,
+		balance.field_bottom - half.y + 20.0
 	)
 
 
@@ -541,8 +553,10 @@ func _spawn_unit(unit_id: String, team: int, gear: Array, lane_override: int) ->
 			actor.equip_item(item)
 
 	var lane := lane_override if lane_override >= 0 else randi() % maxi(1, balance.lane_count)
-	var y := balance.lane_y(lane) + randf_range(-balance.unit_spawn_y_jitter, balance.unit_spawn_y_jitter)
-	var x := balance.player_base_x + 70.0 if team == 0 else balance.enemy_base_x - 70.0
+	var spawn := Vector2(balance.player_base_x + 70.0, balance.lane_y(lane))
+	if map:
+		spawn = map.lane_spawn_world(team, lane)
+	spawn.y += randf_range(-balance.unit_spawn_y_jitter, balance.unit_spawn_y_jitter)
 	# Prefer spawn at owned forward capture if any (player)
 	if team == 0:
 		var forward: CapturePoint = null
@@ -551,15 +565,10 @@ func _spawn_unit(unit_id: String, team: int, gear: Array, lane_override: int) ->
 				if forward == null or (cp as CapturePoint).global_position.x > forward.global_position.x:
 					forward = cp
 		if forward and randf() < 0.55:
-			x = forward.global_position.x
-			y = forward.global_position.y + randf_range(-20, 20)
-		actor.position = Vector2(x, y)
-		if map and not map.is_world_walkable(actor.position):
-			actor.position = map.cell_to_world_center(map.nearest_walkable(map.world_to_cell(actor.position)))
-	else:
-		actor.position = Vector2(x, y)
-		if map and not map.is_world_walkable(actor.position):
-			actor.position = map.cell_to_world_center(map.nearest_walkable(map.world_to_cell(actor.position)))
+			spawn = forward.global_position + Vector2(randf_range(-20, 20), randf_range(-24, 24))
+	actor.position = spawn
+	if map:
+		actor.position = map.nearest_walkable_world(actor.position)
 
 	units_root.add_child(actor)
 	var ring := actor.get_node_or_null("SelectRing") as ColorRect
@@ -576,7 +585,10 @@ func _spawn_unit(unit_id: String, team: int, gear: Array, lane_override: int) ->
 	if team == 0:
 		brain.call("issue_attack_move", rally_point)
 	else:
-		brain.call("issue_attack_move", Vector2(balance.player_base_x + 80.0, y))
+		var dest := Vector2(balance.player_base_x + 80.0, actor.position.y)
+		if map:
+			dest = map.nearest_walkable_world(dest)
+		brain.call("issue_attack_move", dest)
 
 	if not actor.died.is_connected(_on_unit_died.bind(actor, team)):
 		actor.died.connect(_on_unit_died.bind(actor, team))
@@ -752,11 +764,11 @@ func _refresh_hud() -> void:
 	if player_base:
 		player_base_hp.max_value = player_base.max_hp
 		player_base_hp.value = player_base.hp
-		_style_hp_bar(player_base_hp, Color(0.25, 0.65, 0.95))
+		_style_hp_bar(player_base_hp, TeamColors.player)
 	if enemy_base:
 		enemy_base_hp.max_value = enemy_base.max_hp
 		enemy_base_hp.value = enemy_base.hp
-		_style_hp_bar(enemy_base_hp, Color(0.95, 0.35, 0.32))
+		_style_hp_bar(enemy_base_hp, TeamColors.enemy)
 	var flags := ""
 	if _attack_move_armed:
 		flags = "Attack-move armed"
@@ -1209,15 +1221,23 @@ func _update_minimap() -> void:
 	var sx := size.x / balance.lane_width
 	var sy := size.y / field_h
 
-	# Lane ribbons
-	for lane_i in balance.lane_count:
-		var ly := (balance.lane_y(lane_i) - balance.field_top) * sy
-		var lane := ColorRect.new()
-		lane.position = Vector2(0, ly - 3.0)
-		lane.size = Vector2(size.x, 6.0)
-		lane.color = Color(0.42, 0.34, 0.22, 0.55)
-		lane.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_minimap_dots.add_child(lane)
+	# Organic route sketches on the minimap
+	if map.get("_lane_polylines") is Array:
+		for poly_v in map.get("_lane_polylines"):
+			if not (poly_v is PackedVector2Array):
+				continue
+			var poly: PackedVector2Array = poly_v
+			var step := maxi(1, int(poly.size() / 24))
+			var i := 0
+			while i < poly.size():
+				var wp: Vector2 = poly[i]
+				var d := ColorRect.new()
+				d.size = Vector2(3, 3)
+				d.position = Vector2(wp.x * sx - 1.5, (wp.y - balance.field_top) * sy - 1.5)
+				d.color = Color(0.45, 0.36, 0.22, 0.7)
+				d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				_minimap_dots.add_child(d)
+				i += step
 
 	for cp in _capture_points:
 		if cp is CapturePoint:
@@ -1227,9 +1247,9 @@ func _update_minimap() -> void:
 			dot.position = Vector2(p.global_position.x * sx - 3.0, (p.global_position.y - balance.field_top) * sy - 3.0)
 			match p.owner_team:
 				0:
-					dot.color = Color(0.35, 0.75, 1.0)
+					dot.color = TeamColors.player
 				1:
-					dot.color = Color(1.0, 0.4, 0.35)
+					dot.color = TeamColors.enemy
 				_:
 					dot.color = Color(0.85, 0.88, 0.9)
 			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1241,7 +1261,7 @@ func _update_minimap() -> void:
 			var ud := ColorRect.new()
 			ud.size = Vector2(3, 3)
 			ud.position = Vector2(u.global_position.x * sx - 1.5, (u.global_position.y - balance.field_top) * sy - 1.5)
-			ud.color = Color(0.4, 0.85, 1.0) if u.team == 0 else Color(1.0, 0.45, 0.4)
+			ud.color = TeamColors.for_team(u.team)
 			ud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_minimap_dots.add_child(ud)
 

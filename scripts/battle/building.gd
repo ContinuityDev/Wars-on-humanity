@@ -167,7 +167,7 @@ func _tower_try_shot(stats: BuildingLevelStats) -> void:
 func _spawn_bolt(to: Vector2) -> void:
 	var bolt := ColorRect.new()
 	bolt.size = Vector2(8, 3)
-	bolt.color = Color(0.95, 0.85, 0.35) if team == 0 else Color(1.0, 0.45, 0.35)
+	bolt.color = TeamColors.projectile(team, false)
 	var parent: Node = get_tree().current_scene
 	if parent and parent.get_node_or_null("World/Projectiles"):
 		parent = parent.get_node("World/Projectiles")
@@ -180,7 +180,7 @@ func _spawn_bolt(to: Vector2) -> void:
 
 func _build_visuals() -> void:
 	_select_ring = Polygon2D.new()
-	_select_ring.color = Color(0.35, 0.85, 1.0, 0.35)
+	_select_ring.color = TeamColors.with_alpha(TeamColors.selection, 0.4)
 	_select_ring.polygon = PackedVector2Array([
 		Vector2(-22, 0), Vector2(-10, -6), Vector2(10, -6), Vector2(22, 0),
 		Vector2(10, 6), Vector2(-10, 6),
@@ -223,10 +223,7 @@ func _refresh_sprite() -> void:
 		_sprite.visible = true
 	else:
 		_sprite.visible = false
-	if team == 1:
-		_sprite.modulate = Color(1.2, 0.72, 0.72)
-	else:
-		_sprite.modulate = Color.WHITE
+	_sprite.modulate = TeamColors.building_modulate(team)
 	var top := _sprite.position.y - 10.0
 	_hp_bar.position = Vector2(-28, top)
 	_upgrade_bar.position = Vector2(-28, top - 8.0)

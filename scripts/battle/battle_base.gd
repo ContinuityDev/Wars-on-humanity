@@ -147,7 +147,7 @@ func _apply_level_stats(keep_ratio: bool) -> void:
 
 func _build_visuals() -> void:
 	_select_ring = Polygon2D.new()
-	_select_ring.color = Color(0.35, 0.85, 1.0, 0.35) if is_player_base else Color(1.0, 0.4, 0.35, 0.35)
+	_select_ring.color = TeamColors.with_alpha(TeamColors.selection, 0.4)
 	_select_ring.polygon = PackedVector2Array([
 		Vector2(-36, 0), Vector2(-16, -8), Vector2(16, -8), Vector2(36, 0),
 		Vector2(16, 8), Vector2(-16, 8),
@@ -194,10 +194,8 @@ func _refresh_sprite() -> void:
 		_sprite.texture = tex
 		_sprite.scale = Vector2(sc, sc)
 		_sprite.position = Vector2(-float(tex.get_width()) * sc * 0.5, -float(tex.get_height()) * sc)
-	if is_player_base:
-		_sprite.modulate = Color.WHITE
-	else:
-		_sprite.modulate = Color(1.25, 0.7, 0.7)
+	_sprite.modulate = TeamColors.building_modulate(0 if is_player_base else 1)
+	if not is_player_base:
 		_sprite.flip_h = true
 	var top := _sprite.position.y - 12.0
 	_hp_bar.position = Vector2(-36, top)

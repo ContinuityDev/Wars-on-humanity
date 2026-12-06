@@ -123,13 +123,13 @@ func _refresh_visual() -> void:
 	var col := Color(0.82, 0.85, 0.88, 0.22)
 	var capturing := absf(progress) > 0.04 and owner_team == OWNER_NONE
 	if owner_team == OWNER_PLAYER:
-		col = Color(0.35, 0.7, 1.0, 0.35)
+		col = TeamColors.soft(OWNER_PLAYER, 0.38)
 	elif owner_team == OWNER_ENEMY:
-		col = Color(1.0, 0.35, 0.35, 0.35)
+		col = TeamColors.soft(OWNER_ENEMY, 0.38)
 	elif progress > 0.04:
-		col = Color(0.45, 0.75, 1.0, 0.28)
+		col = TeamColors.soft(OWNER_PLAYER, 0.28)
 	elif progress < -0.04:
-		col = Color(1.0, 0.55, 0.45, 0.28)
+		col = TeamColors.soft(OWNER_ENEMY, 0.28)
 	_ring.color = col
 	_update_arc(absf(progress), col.lightened(0.2))
 	if _flag:
