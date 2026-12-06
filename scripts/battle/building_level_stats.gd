@@ -4,6 +4,8 @@ extends Resource
 
 @export var texture_path: String = ""
 @export var max_hp: int = 200
+## Flat defence applied to Combatant when this level is active.
+@export var defence: int = 8
 ## Gold to upgrade FROM the previous level TO this one. Level 1 uses BuildingData.cost.
 @export var upgrade_cost_from_prev: int = 0
 @export var upgrade_time: float = 2.0

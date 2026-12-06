@@ -15,7 +15,6 @@ const BrainScript = preload("res://scripts/battle/lane_brain.gd")
 @onready var player_base_hp: ProgressBar = $UI/TopBar/Row/PlayerBaseBox/PlayerBaseHP
 @onready var enemy_base_hp: ProgressBar = $UI/TopBar/Row/EnemyBaseBox/EnemyBaseHP
 @onready var pause_btn: Button = $UI/TopBar/Row/PauseButton
-@onready var upgrade_btn: Button = $UI/TopBar/Row/UpgradeButton
 @onready var help_btn: Button = $UI/TopBar/Row/HelpButton
 @onready var bottom_panel: PanelContainer = $UI/BottomPanel
 @onready var units_tab: Button = $UI/BottomPanel/VBox/Tabs/UnitsTab
@@ -203,7 +202,6 @@ func _make_marker(color: Color) -> Node2D:
 
 func _setup_ui() -> void:
 	pause_btn.pressed.connect(_toggle_pause)
-	upgrade_btn.pressed.connect(_try_upgrade_economy)
 	help_btn.pressed.connect(_toggle_help)
 	restart_btn.pressed.connect(_restart)
 	menu_btn.pressed.connect(_to_menu)
@@ -280,10 +278,10 @@ func _build_deploy_bar() -> void:
 			continue
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 2)
-		cell.custom_minimum_size = Vector2(92, 0)
+		cell.custom_minimum_size = Vector2(148, 0)
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(92, 52)
+		btn.custom_minimum_size = Vector2(148, 44)
 		btn.clip_text = true
 		btn.expand_icon = true
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -299,15 +297,14 @@ func _build_deploy_bar() -> void:
 		_deploy_buttons[unit_id] = btn
 		_deploy_cds[unit_id] = 0.0
 
-		var grid := GridContainer.new()
-		grid.columns = 2
-		grid.add_theme_constant_override("h_separation", 2)
-		grid.add_theme_constant_override("v_separation", 2)
+		var grid := VBoxContainer.new()
+		grid.add_theme_constant_override("separation", 1)
 		for track in UnitUpgradeTable.tracks_for(stats):
 			var ub := Button.new()
-			ub.custom_minimum_size = Vector2(44, 18)
+			ub.custom_minimum_size = Vector2(148, 16)
 			ub.add_theme_font_size_override("font_size", 9)
 			ub.focus_mode = Control.FOCUS_NONE
+			ub.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			ub.pressed.connect(_try_buy_unit_upgrade.bind(unit_id, track, 0))
 			grid.add_child(ub)
 			_upgrade_buttons["%s|%s" % [unit_id, track]] = ub
@@ -349,11 +346,11 @@ func _process(delta: float) -> void:
 	match_time += delta
 	wave_index = 1 + int(match_time / 30.0)
 
-	var income := balance.income_for_level(economy_level) + _owned_income(0)
-	var cap := float(balance.max_money_for_level(economy_level))
-	money = minf(cap, money + income * delta)
+	# Flat keep income + mines/captures. No gold cap.
+	var income := balance.base_income_per_sec + _owned_income(0)
+	money += income * delta
 
-	enemy_money += (balance.base_income_per_sec * 0.85 + _owned_income(1)) * delta
+	enemy_money += (balance.base_income_per_sec + _owned_income(1)) * delta
 
 	for unit_id in _deploy_cds.keys():
 		_deploy_cds[unit_id] = maxf(0.0, float(_deploy_cds[unit_id]) - delta)
@@ -366,6 +363,7 @@ func _process(delta: float) -> void:
 
 
 func _owned_income(team: int) -> float:
+	## Mines + captures only. Keep flat income is added separately (does not scale).
 	var total := 0.0
 	for cp in _capture_points:
 		if cp is CapturePoint and (cp as CapturePoint).owner_team == team:
@@ -377,10 +375,6 @@ func _owned_income(team: int) -> float:
 				var st := b.current_stats()
 				if st:
 					total += st.income_per_sec
-	if team == 0 and player_base:
-		total += player_base.income_per_sec()
-	elif team == 1 and enemy_base:
-		total += enemy_base.income_per_sec()
 	return total
 
 
@@ -536,7 +530,7 @@ func _enemy_try_unit_upgrade() -> void:
 			continue
 		for track in UnitUpgradeTable.tracks_for(stats):
 			var lv := _upgrade_level(1, id, track)
-			var cost := upgrade_table.cost_to_upgrade(lv)
+			var cost := upgrade_table.cost_to_upgrade(lv, track)
 			if cost > 0 and enemy_money >= float(cost):
 				options.append({"id": id, "track": track, "cost": cost, "lv": lv})
 	if options.is_empty():
@@ -616,7 +610,7 @@ func _buy_unit_upgrade(team: int, unit_id: String, track: String, use_enemy_mone
 	if upgrade_table == null:
 		return false
 	var lv := _upgrade_level(team, unit_id, track)
-	var cost := upgrade_table.cost_to_upgrade(lv)
+	var cost := upgrade_table.cost_to_upgrade(lv, track)
 	if cost < 0:
 		return false
 	if use_enemy_money:
@@ -666,17 +660,16 @@ func _refresh_upgrade_buttons() -> void:
 		var track := parts[1]
 		var btn: Button = _upgrade_buttons[key]
 		var lv := _upgrade_level(0, unit_id, track)
-		var cost := upgrade_table.cost_to_upgrade(lv)
+		var cost := upgrade_table.cost_to_upgrade(lv, track)
 		var label := UnitUpgradeTable.track_label(track)
-		var short := UnitUpgradeTable.track_short(track)
 		if cost < 0:
-			btn.text = "%s%d" % [short, lv]
+			btn.text = "%s Lv%d · MAX" % [label, lv]
 			btn.disabled = true
-			btn.tooltip_text = "%s max (Lv%d  %s)" % [label, lv, upgrade_table.bonus_text(track, lv)]
+			btn.tooltip_text = "%s maxed (Lv%d · %s)" % [label, lv, upgrade_table.bonus_text(track, lv)]
 		else:
-			btn.text = "%s%d %d" % [short, lv, cost]
+			btn.text = "%s Lv%d · %dg" % [label, lv, cost]
 			btn.disabled = money < float(cost) or match_over
-			btn.tooltip_text = "%s Lv%d→%d  %s  (%dg)" % [
+			btn.tooltip_text = "%s Lv%d → Lv%d\n%s\nCost %dg" % [
 				label, lv, lv + 1, upgrade_table.next_bonus_text(track), cost
 			]
 
@@ -743,7 +736,7 @@ func _on_unit_died(actor: CharacterActor, team: int) -> void:
 	if match_over:
 		return
 	if team == 1 and actor != null and actor.stats != null:
-		money = minf(float(balance.max_money_for_level(economy_level)), money + float(balance.bounty_for(actor.stats.cost)))
+		money += float(balance.bounty_for(actor.stats.cost))
 
 
 func _count_team(team: int) -> int:
@@ -844,12 +837,6 @@ func _place_building(data: BuildingData, team: int, world_pos: Vector2) -> bool:
 	return true
 
 
-func _try_upgrade_economy() -> void:
-	## Top-bar "Upgrade Base" — upgrades the player keep (economy tier tracks base level).
-	_select_base()
-	_try_upgrade_selected()
-
-
 func _on_player_base_level(new_level: int) -> void:
 	economy_level = new_level
 	_refresh_hud()
@@ -893,18 +880,9 @@ func _toggle_pause() -> void:
 func _refresh_hud() -> void:
 	if player_base:
 		economy_level = player_base.level
-	var cap := balance.max_money_for_level(economy_level)
-	money_label.text = "Gold %d / %d" % [int(money), cap]
-	var income := balance.income_for_level(economy_level) + _owned_income(0)
-	var base_cost := player_base.next_upgrade_cost() if player_base else -1
-	if base_cost < 0:
-		income_label.text = "Base Lv%d  +%.0f/s  MAX" % [economy_level, income]
-		upgrade_btn.disabled = true
-		upgrade_btn.text = "Base MAX"
-	else:
-		income_label.text = "Base Lv%d  +%.0f/s" % [economy_level, income]
-		upgrade_btn.disabled = money < float(base_cost) or (player_base != null and player_base.upgrading)
-		upgrade_btn.text = "Upgrade Base (%d)" % base_cost
+	money_label.text = "Gold %d" % int(money)
+	var income := balance.base_income_per_sec + _owned_income(0)
+	income_label.text = "Keep +%.0f/s" % income
 	wave_label.text = "Wave %d · %d:%02d" % [wave_index, int(match_time) / 60, int(match_time) % 60]
 	if player_base:
 		player_base_hp.max_value = player_base.max_hp
@@ -950,7 +928,7 @@ func _update_deploy_button_states() -> void:
 func _mouse_over_ui() -> bool:
 	var mp := get_viewport().get_mouse_position()
 	var vr := get_viewport().get_visible_rect().size
-	if mp.y <= 56.0 or mp.y >= vr.y - 172.0:
+	if mp.y <= 56.0 or mp.y >= vr.y - 252.0:
 		return true
 	if help_panel.visible and help_panel.get_global_rect().has_point(mp):
 		return true
@@ -1083,6 +1061,19 @@ func _update_select_box(end_screen: Vector2) -> void:
 
 
 func _click_select(world_pos: Vector2, add: bool) -> void:
+	# Prefer owned structures so the keep is always clickable (no unit overlap steal).
+	if player_base and player_base.contains_point(world_pos):
+		_clear_selection()
+		_select_base()
+		_last_click_unit = null
+		return
+	var bhit := _pick_player_building(world_pos)
+	if bhit != null:
+		_clear_selection()
+		_select_building(bhit)
+		_last_click_unit = null
+		return
+
 	var hit := _pick_player_unit(world_pos)
 	var now := Time.get_ticks_msec()
 	if hit != null and hit == _last_click_unit and now - _last_click_ms < 350:
@@ -1099,16 +1090,6 @@ func _click_select(world_pos: Vector2, add: bool) -> void:
 			_toggle_select(hit)
 		else:
 			_set_selection([hit])
-		return
-	# Building / base selection (player side)
-	if player_base and player_base.contains_point(world_pos):
-		_clear_selection()
-		_select_base()
-		return
-	var bhit := _pick_player_building(world_pos)
-	if bhit != null:
-		_clear_selection()
-		_select_building(bhit)
 		return
 	if not add:
 		_clear_selection()
@@ -1175,11 +1156,14 @@ func _refresh_building_info() -> void:
 		show = true
 		title = "Base  ·  Lv%d / %d" % [player_base.level, player_base.data.max_level() if player_base.data else 4]
 		var st := player_base.current_stats()
-		stats_text = "HP %d/%d\nIncome +%.1f/s\nEconomy tier Lv%d" % [
+		var next := player_base.data.get_level(player_base.level + 1) if player_base.can_upgrade() else null
+		stats_text = "HP %d/%d\nDEF %d\nKeep income flat +%.0f/s" % [
 			player_base.hp, player_base.max_hp,
-			st.income_per_sec if st else 0.0,
-			player_base.level,
+			st.defence if st else player_base.defence,
+			balance.base_income_per_sec,
 		]
+		if next:
+			stats_text += "\nNext: HP %d  DEF %d" % [next.max_hp, next.defence]
 		can_up = player_base.can_upgrade()
 		cost = player_base.next_upgrade_cost()
 		upgrading = player_base.upgrading

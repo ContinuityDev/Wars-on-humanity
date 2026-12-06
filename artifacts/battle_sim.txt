@@ -1,1 +1,1 @@
-battle_sim ok rts+map spawned=8 players=8 enemies=7 money=313 captures=0 buildings=4 max_bld_lv=2 base_lv=2 path_ok=3/3 world=5600x2160 time=10.0
+battle_sim ok rts+map spawned=8 players=8 enemies=7 money=2354 captures=0 buildings=4 max_bld_lv=2 base_lv=2 path_ok=3/3 world=5600x2160 time=10.0

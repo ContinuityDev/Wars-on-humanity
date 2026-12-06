@@ -131,6 +131,8 @@ func _apply_level_stats(keep_ratio: bool) -> void:
 	var old_max := max_hp
 	var old_hp := hp
 	max_hp = stats.max_hp
+	defence = stats.defence
+	special_defence = stats.defence
 	if keep_ratio and old_max > 0:
 		var ratio := float(old_hp) / float(old_max)
 		hp = clampi(int(round(float(max_hp) * ratio)), 1, max_hp)

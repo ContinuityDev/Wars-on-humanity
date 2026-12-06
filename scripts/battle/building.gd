@@ -131,8 +131,8 @@ func _apply_level_stats(keep_hp_ratio: bool) -> void:
 	var old_max := max_hp
 	var old_hp := hp
 	max_hp = stats.max_hp
-	defence = 8 if data.kind != BuildingData.Kind.WALL else 14
-	special_defence = 6
+	defence = stats.defence if stats.defence > 0 else (8 if data.kind != BuildingData.Kind.WALL else 14)
+	special_defence = maxi(4, defence - 2)
 	if keep_hp_ratio and old_max > 0:
 		var ratio := float(old_hp) / float(old_max)
 		hp = clampi(int(round(float(max_hp) * ratio)), 1, max_hp)

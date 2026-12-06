@@ -83,11 +83,6 @@ show_percentage = false
 max_value = 1200.0
 value = 1200.0
 
-[node name="UpgradeButton" type="Button" parent="UI/TopBar/Row"]
-custom_minimum_size = Vector2(160, 32)
-layout_mode = 2
-text = "Upgrade Base"
-
 [node name="HelpButton" type="Button" parent="UI/TopBar/Row"]
 custom_minimum_size = Vector2(36, 32)
 layout_mode = 2
@@ -109,7 +104,7 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 8.0
-offset_top = -168.0
+offset_top = -248.0
 offset_right = -8.0
 offset_bottom = -6.0
 
@@ -159,9 +154,9 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -300.0
-offset_top = -298.0
+offset_top = -378.0
 offset_right = -12.0
-offset_bottom = -178.0
+offset_bottom = -258.0
 mouse_filter = 0
 
 [node name="MinimapDraw" type="ColorRect" parent="UI/Minimap"]
@@ -172,13 +167,13 @@ color = Color(0.12, 0.16, 0.12, 0.92)
 
 [node name="BuildingInfo" type="PanelContainer" parent="UI"]
 visible = false
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -250.0
-offset_top = 60.0
-offset_right = -12.0
-offset_bottom = 210.0
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = -430.0
+offset_right = 260.0
+offset_bottom = -258.0
 
 [node name="VBox" type="VBoxContainer" parent="UI/BuildingInfo"]
 layout_mode = 2
@@ -238,7 +233,7 @@ H — hold
 U — upgrade selected building / base
 1–8 — deploy
 Buildings tab — place structure
-Upgrade Base — upgrades your keep
+Click base/building — upgrade panel
 WASD / edge / MMB — pan
 Wheel — zoom
 F1 / ? — toggle this help

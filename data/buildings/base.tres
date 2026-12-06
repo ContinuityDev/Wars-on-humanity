@@ -7,6 +7,7 @@
 script = ExtResource("2")
 texture_path = "res://assets/buildings/base_castle/level_1.png"
 max_hp = 1200
+defence = 8
 upgrade_cost_from_prev = 0
 upgrade_time = 0.0
 attack = 0
@@ -19,39 +20,42 @@ display_scale = 0.55
 [sub_resource type="Resource" id="L2"]
 script = ExtResource("2")
 texture_path = "res://assets/buildings/base_castle/level_2.png"
-max_hp = 1600
+max_hp = 1800
+defence = 14
 upgrade_cost_from_prev = 120
 upgrade_time = 2.5
 attack = 0
 attack_range = 0.0
 attack_cooldown = 1.0
-income_per_sec = 3.0
+income_per_sec = 0.0
 deploy_cooldown_mult = 1.0
 display_scale = 0.62
 
 [sub_resource type="Resource" id="L3"]
 script = ExtResource("2")
 texture_path = "res://assets/buildings/base_castle/level_3.png"
-max_hp = 2100
+max_hp = 2500
+defence = 20
 upgrade_cost_from_prev = 220
 upgrade_time = 3.0
 attack = 0
 attack_range = 0.0
 attack_cooldown = 1.0
-income_per_sec = 6.0
+income_per_sec = 0.0
 deploy_cooldown_mult = 1.0
 display_scale = 0.70
 
 [sub_resource type="Resource" id="L4"]
 script = ExtResource("2")
 texture_path = "res://assets/buildings/base_castle/level_4.png"
-max_hp = 2800
+max_hp = 3400
+defence = 28
 upgrade_cost_from_prev = 360
 upgrade_time = 3.5
 attack = 0
 attack_range = 0.0
 attack_cooldown = 1.0
-income_per_sec = 10.0
+income_per_sec = 0.0
 deploy_cooldown_mult = 1.0
 display_scale = 0.78
 
@@ -59,7 +63,7 @@ display_scale = 0.78
 script = ExtResource("1")
 building_id = "base"
 display_name = "Base"
-description = "Your keep. Upgrade Economy upgrades the base (HP + passive income + economy tier)."
+description = "Your keep. Upgrades raise HP and defence only — income comes from mines and captures."
 kind = 4
 cost = 0
 footprint = Vector2i(2, 2)

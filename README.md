@@ -15,7 +15,7 @@ godot --headless --export-release "Web" build/web/index.html
 1. **Title** → **Play Battle** (or **Edit Loadout & Gear**). **Unit Gallery** is the unit/item viewer.
 2. **Units** tab: deploy with `1`–`8`. Rally at your base or an owned capture (right-click with empty selection).
 3. **Buildings** tab: place towers, barricades, mines, barracks near your base or owned captures.
-4. Click a building or your base to open the **info panel** → **Upgrade [U]** (short build time). **Upgrade Base** in the top bar upgrades the keep (economy tier = base level).
+4. Click a building or your base to open the **info panel** → **Upgrade [U]** (short build time). Base upgrades raise HP/DEF only.
 5. Destroy the enemy base to win.
 
 ### Controls
@@ -43,8 +43,8 @@ godot --headless --export-release "Web" build/web/index.html
 ### Map & systems
 
 - **Tall organic map** (~5600×2160, ~2× previous length × ~3× viewport height): three winding dirt routes with forks, chokepoints, and clearings for captures; grass + irregular forest/rock masses; pathing grid matches the baked art (`map_seed` in balance). Camera pans freely and the minimap covers the full world.
-- **Tight snowball economy**: start with **75 gold** and **+5/s** base income (enemy mirrored). Growth comes from Gold Mines, captures, and Base upgrades (`data/battle/battle_balance.tres`).
-- **Unit investment** (Units tab): per-type permanent upgrades — HP / ATK / SPD + AS (melee) or RNG (ranged), 5 levels, rising cost from `data/battle/unit_upgrade_table.tres` (base 40g ×1.55/level). Applies to living and future units; enemy AI buys them sometimes.
+- **Tight snowball economy**: start at **0 gold**, flat keep **+5/s** (does not scale with base level; enemy mirrored). No gold cap. Growth from Gold Mines + captures. Base upgrades are HP/DEF only.
+- **Unit investment** (Units tab): per-type permanent upgrades — HP / ATK / SPD / (AS|RNG) / **BLD** (building damage), 5 levels (`data/battle/unit_upgrade_table.tres`). Applies to living and future units; enemy AI buys them sometimes.
 - **Capture points**: flag + owner ring + progress arc (label on hover / while capturing).
 - **Buildings** have **4 levels** (3 upgrades). See defaults below.
 - **Enemy AI**: waves, captures, builds, structure upgrades, and unit upgrades (blue-tinted art).

@@ -25,13 +25,14 @@ extends Resource
 @export var move_speed_scale: float = 1.22
 
 @export_group("Economy")
-## Tight early game — snowball from mines, captures, and base upgrades.
-@export var starting_money: int = 75
+## Start broke — flat keep income + mines/captures snowball. No gold cap.
+@export var starting_money: int = 0
+## Flat keep income (does not scale with base upgrades).
 @export var base_income_per_sec: float = 5.0
-@export var starting_max_money: int = 250
-@export var income_mult_by_level: PackedFloat32Array = PackedFloat32Array([1.0, 1.45, 2.0, 2.7, 3.6])
-@export var max_money_by_level: PackedInt32Array = PackedInt32Array([250, 400, 620, 900, 1300])
-@export var economy_upgrade_costs: PackedInt32Array = PackedInt32Array([100, 180, 300, 460])
+@export var starting_max_money: int = 0
+@export var income_mult_by_level: PackedFloat32Array = PackedFloat32Array([1.0, 1.0, 1.0, 1.0, 1.0])
+@export var max_money_by_level: PackedInt32Array = PackedInt32Array([0, 0, 0, 0, 0])
+@export var economy_upgrade_costs: PackedInt32Array = PackedInt32Array([120, 220, 360, 520])
 @export var bounty_cost_ratio: float = 0.35
 @export var bounty_min: int = 6
 @export var bounty_max: int = 55
@@ -46,16 +47,16 @@ extends Resource
 @export var rally_offset_x: float = 110.0
 
 @export_group("Enemy AI")
-## Scaled with the tighter player economy so neither side is starved/advantaged.
-@export var enemy_starting_budget: float = 35.0
-@export var enemy_budget_per_sec: float = 7.0
+## Mirrors player 0-gold open: accumulate from flat keep income before first spend.
+@export var enemy_starting_budget: float = 0.0
+@export var enemy_budget_per_sec: float = 6.5
 @export var enemy_budget_ramp_per_min: float = 5.0
-@export var enemy_spawn_interval_start: float = 3.4
+@export var enemy_spawn_interval_start: float = 3.6
 @export var enemy_spawn_interval_min: float = 1.2
 @export var enemy_interval_shrink_per_min: float = 0.32
 @export var enemy_max_spend_fraction: float = 0.55
 @export var enemy_prefer_cheap_until_sec: float = 55.0
-@export var enemy_starting_money: float = 70.0
+@export var enemy_starting_money: float = 0.0
 ## Chance each upgrade tick to invest in a unit-type upgrade instead of buildings.
 @export var enemy_unit_upgrade_chance: float = 0.42
 
@@ -90,14 +91,14 @@ extends Resource
 @export var team_selection_color: Color = Color(0.45, 0.95, 0.55, 0.55)
 
 
-func income_for_level(level: int) -> float:
-	var idx := clampi(level - 1, 0, income_mult_by_level.size() - 1)
-	return base_income_per_sec * income_mult_by_level[idx]
+func income_for_level(_level: int) -> float:
+	## Keep income is flat; level no longer multiplies gold/s.
+	return base_income_per_sec
 
 
-func max_money_for_level(level: int) -> int:
-	var idx := clampi(level - 1, 0, max_money_by_level.size() - 1)
-	return max_money_by_level[idx]
+func max_money_for_level(_level: int) -> int:
+	## 0 = uncapped.
+	return 0
 
 
 func upgrade_cost_for_level(level: int) -> int:
