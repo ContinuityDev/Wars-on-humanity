@@ -52,6 +52,7 @@ func _ready() -> void:
 			select_ring.visible = false
 		if hp_bar:
 			hp_bar.position.y = -8
+			hp_bar.visible = false
 	else:
 		if stat_panel:
 			stat_panel.visible = _selected
@@ -61,6 +62,7 @@ func _ready() -> void:
 			name_label.visible = _selected
 	hp_changed.connect(_on_hp_changed)
 	damaged.connect(_on_damaged)
+	_update_battle_chrome()
 
 
 func _process(delta: float) -> void:
@@ -77,12 +79,21 @@ func get_effective() -> EffectiveStats:
 func set_selected(value: bool) -> void:
 	_selected = value
 	_refresh_select_visual()
-	if stat_panel:
-		stat_panel.visible = value
-	if cooldown_label:
-		cooldown_label.visible = value
-	if name_label:
-		name_label.visible = value
+	if battle_mode:
+		if stat_panel:
+			stat_panel.visible = false
+		if cooldown_label:
+			cooldown_label.visible = false
+		if name_label:
+			name_label.visible = false
+		_update_battle_chrome()
+	else:
+		if stat_panel:
+			stat_panel.visible = value
+		if cooldown_label:
+			cooldown_label.visible = value
+		if name_label:
+			name_label.visible = value
 	selected_changed.emit(value)
 
 
@@ -263,8 +274,18 @@ func _on_hp_changed(current: int, maximum: int) -> void:
 		hp_bar.max_value = maximum
 		hp_bar.value = current
 	_refresh_hud()
+	_update_battle_chrome()
 	if current <= 0:
 		play_anim("death")
+
+
+func _update_battle_chrome() -> void:
+	if not battle_mode:
+		return
+	if hp_bar:
+		hp_bar.visible = _selected or (hp < max_hp and hp > 0)
+	if select_ring:
+		select_ring.visible = _selected
 
 
 func _on_damaged(_amount: int, _is_special: bool) -> void:

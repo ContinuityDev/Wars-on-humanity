@@ -8,18 +8,24 @@ const BrainScript = preload("res://scripts/battle/lane_brain.gd")
 @onready var projectiles_root: Node2D = $World/Projectiles
 @onready var fx_root: Node2D = $World/Fx
 @onready var camera: Camera2D = $World/Camera2D
-@onready var sky: ColorRect = $World/Sky
-@onready var ground: ColorRect = $World/Ground
 
-@onready var money_label: Label = $UI/TopBar/MoneyLabel
-@onready var income_label: Label = $UI/TopBar/IncomeLabel
-@onready var wave_label: Label = $UI/TopBar/WaveLabel
-@onready var pause_btn: Button = $UI/TopBar/PauseButton
-@onready var upgrade_btn: Button = $UI/TopBar/UpgradeButton
-@onready var deploy_row: HBoxContainer = $UI/DeployBar/Row
-@onready var deploy_bar: PanelContainer = $UI/DeployBar
-@onready var build_row: HBoxContainer = $UI/BuildBar/Row
-@onready var hint_label: Label = $UI/HintLabel
+@onready var money_label: Label = $UI/TopBar/Row/MoneyLabel
+@onready var income_label: Label = $UI/TopBar/Row/IncomeLabel
+@onready var wave_label: Label = $UI/TopBar/Row/WaveLabel
+@onready var player_base_hp: ProgressBar = $UI/TopBar/Row/PlayerBaseBox/PlayerBaseHP
+@onready var enemy_base_hp: ProgressBar = $UI/TopBar/Row/EnemyBaseBox/EnemyBaseHP
+@onready var pause_btn: Button = $UI/TopBar/Row/PauseButton
+@onready var upgrade_btn: Button = $UI/TopBar/Row/UpgradeButton
+@onready var help_btn: Button = $UI/TopBar/Row/HelpButton
+@onready var bottom_panel: PanelContainer = $UI/BottomPanel
+@onready var units_tab: Button = $UI/BottomPanel/VBox/Tabs/UnitsTab
+@onready var buildings_tab: Button = $UI/BottomPanel/VBox/Tabs/BuildingsTab
+@onready var status_label: Label = $UI/BottomPanel/VBox/Tabs/StatusLabel
+@onready var deploy_row: HBoxContainer = $UI/BottomPanel/VBox/UnitsRow
+@onready var build_row: HBoxContainer = $UI/BottomPanel/VBox/BuildingsRow
+@onready var help_panel: PanelContainer = $UI/HelpPanel
+@onready var minimap_panel: PanelContainer = $UI/Minimap
+@onready var minimap_draw: ColorRect = $UI/Minimap/MinimapDraw
 @onready var select_box: ColorRect = $UI/SelectBox
 
 @onready var result_layer: CanvasLayer = $ResultLayer
@@ -67,6 +73,8 @@ var _last_click_unit: CharacterActor = null
 var _move_marker: Node2D
 var _rally_marker: Node2D
 var _sim_mode: bool = false
+var _minimap_dots: Node2D
+var _bottom_tab: String = "units"
 
 
 func _ready() -> void:
@@ -92,23 +100,15 @@ func _ready() -> void:
 
 
 func _setup_world() -> void:
-	var w := balance.lane_width
-	sky.size = Vector2(w + 500.0, balance.field_top + 40.0)
-	sky.position = Vector2(-150, -20)
-	sky.color = Color(0.14, 0.20, 0.28, 1.0)
-	ground.size = Vector2(w + 500.0, 720.0)
-	ground.position = Vector2(-150, balance.field_top - 30.0)
-	ground.color = Color(0.16, 0.22, 0.14, 1.0)
-
 	for child in world.get_children():
-		if child.name in ["Sky", "Ground", "Units", "Projectiles", "Fx", "Camera2D"]:
+		if child.name in ["Units", "Projectiles", "Fx", "Camera2D"]:
 			continue
 		child.queue_free()
 
 	map = BattleMap.new()
 	map.name = "BattleMap"
 	world.add_child(map)
-	world.move_child(map, 2)
+	world.move_child(map, 0)
 	map.setup(balance)
 
 	player_base = BattleBase.new()
@@ -128,7 +128,7 @@ func _setup_world() -> void:
 	_spawn_capture_points()
 
 	camera.position = Vector2(640, balance.field_mid_y())
-	camera.zoom = Vector2.ONE
+	camera.zoom = Vector2(0.85, 0.85)
 	camera.make_current()
 
 
@@ -175,11 +175,60 @@ func _make_marker(color: Color) -> Node2D:
 func _setup_ui() -> void:
 	pause_btn.pressed.connect(_toggle_pause)
 	upgrade_btn.pressed.connect(_try_upgrade_economy)
+	help_btn.pressed.connect(_toggle_help)
 	restart_btn.pressed.connect(_restart)
 	menu_btn.pressed.connect(_to_menu)
+	units_tab.pressed.connect(_show_units_tab)
+	buildings_tab.pressed.connect(_show_buildings_tab)
 	_build_deploy_bar()
 	_build_build_bar()
-	deploy_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	bottom_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	help_panel.visible = false
+	_show_units_tab()
+	_setup_minimap()
+
+
+func _show_units_tab() -> void:
+	_bottom_tab = "units"
+	units_tab.button_pressed = true
+	buildings_tab.button_pressed = false
+	deploy_row.visible = true
+	build_row.visible = false
+	if _place_data:
+		_cancel_build()
+
+
+func _show_buildings_tab() -> void:
+	_bottom_tab = "buildings"
+	units_tab.button_pressed = false
+	buildings_tab.button_pressed = true
+	deploy_row.visible = false
+	build_row.visible = true
+
+
+func _toggle_help() -> void:
+	help_panel.visible = not help_panel.visible
+
+
+func _style_hp_bar(bar: ProgressBar, fill: Color) -> void:
+	if bar == null or bar.has_meta("_styled"):
+		return
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.12, 0.14, 0.16, 0.95)
+	bg.set_corner_radius_all(2)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = fill
+	fg.set_corner_radius_all(2)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fg)
+	bar.set_meta("_styled", true)
+
+
+func _setup_minimap() -> void:
+	_minimap_dots = Node2D.new()
+	_minimap_dots.name = "Dots"
+	minimap_draw.add_child(_minimap_dots)
+	minimap_draw.gui_input.connect(_on_minimap_input)
 
 
 func _build_deploy_bar() -> void:
@@ -192,7 +241,7 @@ func _build_deploy_bar() -> void:
 		if stats == null:
 			continue
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(100, 78)
+		btn.custom_minimum_size = Vector2(88, 64)
 		btn.clip_text = true
 		btn.expand_icon = true
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -200,7 +249,8 @@ func _build_deploy_bar() -> void:
 		var portrait := UnitRoster.portrait_for(unit_id)
 		if portrait:
 			btn.icon = portrait
-		btn.text = "%s\n%d [%d]" % [stats.display_name, stats.cost, (i % 9) + 1]
+		btn.text = "%d  [%d]" % [stats.cost, (i % 9) + 1]
+		btn.tooltip_text = stats.display_name
 		btn.pressed.connect(_try_deploy.bind(unit_id))
 		deploy_row.add_child(btn)
 		_deploy_buttons[unit_id] = btn
@@ -214,8 +264,15 @@ func _build_build_bar() -> void:
 	_build_buttons.clear()
 	for data in _buildings_data:
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(110, 40)
-		btn.text = "%s %d" % [data.display_name, data.cost]
+		btn.custom_minimum_size = Vector2(96, 64)
+		btn.expand_icon = true
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		var tex := data.get_texture()
+		if tex:
+			btn.icon = tex
+		btn.text = "%d" % data.cost
+		btn.tooltip_text = "%s — %s" % [data.display_name, data.description]
 		btn.pressed.connect(_arm_build.bind(data))
 		build_row.add_child(btn)
 		_build_buttons[data.building_id] = btn
@@ -245,6 +302,7 @@ func _process(delta: float) -> void:
 	_tick_enemy(delta)
 	_refresh_hud()
 	_update_deploy_button_states()
+	_update_minimap()
 	_prune_selection()
 
 
@@ -294,7 +352,7 @@ func _update_camera(delta: float) -> void:
 			emove.x += 1.0
 		if mp.y <= edge:
 			emove.y -= 1.0
-		elif mp.y >= vr.y - edge - 140.0:
+		elif mp.y >= vr.y - edge - 110.0:
 			emove.y += 1.0
 		if emove != Vector2.ZERO:
 			camera.position += emove.normalized() * balance.cam_edge_speed * delta / camera.zoom.x
@@ -303,8 +361,12 @@ func _update_camera(delta: float) -> void:
 
 func _clamp_camera() -> void:
 	var half := get_viewport().get_visible_rect().size * 0.5 / camera.zoom
-	camera.position.x = clampf(camera.position.x, half.x - 100.0, balance.lane_width - half.x + 100.0)
-	camera.position.y = clampf(camera.position.y, balance.field_top - 40.0, balance.field_bottom + 80.0)
+	camera.position.x = clampf(camera.position.x, half.x - 80.0, balance.lane_width - half.x + 80.0)
+	camera.position.y = clampf(
+		camera.position.y,
+		balance.field_top + half.y * 0.35,
+		balance.field_bottom - half.y * 0.25
+	)
 
 
 func _tick_enemy(delta: float) -> void:
@@ -490,17 +552,28 @@ func _count_team(team: int) -> int:
 func _arm_build(data: BuildingData) -> void:
 	if money < float(data.cost):
 		return
+	_show_buildings_tab()
 	_place_data = data
 	_attack_move_armed = false
 	if _ghost:
 		_ghost.queue_free()
 	_ghost = Node2D.new()
 	fx_root.add_child(_ghost)
-	var g := ColorRect.new()
-	g.size = Vector2(36, 36)
-	g.position = Vector2(-18, -30)
-	g.color = Color(0.4, 0.9, 0.5, 0.4)
-	_ghost.add_child(g)
+	var tex := data.get_texture()
+	if tex:
+		var spr := Sprite2D.new()
+		spr.texture = tex
+		spr.centered = false
+		spr.position = data.sprite_offset
+		spr.modulate = Color(1, 1, 1, 0.55)
+		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_ghost.add_child(spr)
+	else:
+		var g := ColorRect.new()
+		g.size = Vector2(36, 36)
+		g.position = Vector2(-18, -30)
+		g.color = Color(0.4, 0.9, 0.5, 0.4)
+		_ghost.add_child(g)
 	_refresh_hud()
 
 
@@ -515,12 +588,16 @@ func _cancel_build() -> void:
 func _update_ghost() -> void:
 	if _ghost == null or _place_data == null:
 		return
-	var world := _screen_to_world(get_viewport().get_mouse_position())
-	_ghost.global_position = world
-	var ok := _can_place(_place_data, world, 0)
-	var r := _ghost.get_child(0) as ColorRect
-	if r:
-		r.color = Color(0.35, 0.9, 0.45, 0.45) if ok else Color(0.95, 0.25, 0.25, 0.45)
+	var world_pos := _screen_to_world(get_viewport().get_mouse_position())
+	_ghost.global_position = world_pos
+	var ok := _can_place(_place_data, world_pos, 0)
+	var tint := Color(0.45, 1.0, 0.55, 0.55) if ok else Color(1.0, 0.35, 0.3, 0.55)
+	if _ghost.get_child_count() > 0:
+		var child := _ghost.get_child(0)
+		if child is Sprite2D:
+			(child as Sprite2D).modulate = tint
+		elif child is ColorRect:
+			(child as ColorRect).color = tint
 
 
 func _can_place(data: BuildingData, world_pos: Vector2, team: int) -> bool:
@@ -578,23 +655,30 @@ func _refresh_hud() -> void:
 	var income := balance.income_for_level(economy_level) + _owned_income(0)
 	var next_cost := balance.upgrade_cost_for_level(economy_level)
 	if next_cost < 0:
-		income_label.text = "Income Lv%d +%.0f/s MAX" % [economy_level, income]
+		income_label.text = "Lv%d  +%.0f/s  MAX" % [economy_level, income]
 		upgrade_btn.disabled = true
 		upgrade_btn.text = "Economy MAX"
 	else:
-		income_label.text = "Income Lv%d +%.0f/s" % [economy_level, income]
+		income_label.text = "Lv%d  +%.0f/s" % [economy_level, income]
 		upgrade_btn.disabled = money < float(next_cost)
-		upgrade_btn.text = "Upgrade Economy (%d)" % next_cost
-	wave_label.text = "Wave %d  %d:%02d" % [wave_index, int(match_time) / 60, int(match_time) % 60]
+		upgrade_btn.text = "Upgrade (%d)" % next_cost
+	wave_label.text = "Wave %d · %d:%02d" % [wave_index, int(match_time) / 60, int(match_time) % 60]
+	if player_base:
+		player_base_hp.max_value = player_base.max_hp
+		player_base_hp.value = player_base.hp
+		_style_hp_bar(player_base_hp, Color(0.25, 0.65, 0.95))
+	if enemy_base:
+		enemy_base_hp.max_value = enemy_base.max_hp
+		enemy_base_hp.value = enemy_base.hp
+		_style_hp_bar(enemy_base_hp, Color(0.95, 0.35, 0.32))
 	var flags := ""
 	if _attack_move_armed:
-		flags += " [A-MOVE]"
-	if _place_data:
-		flags += " [BUILD %s]" % _place_data.display_name
-	if player_base and enemy_base:
-		hint_label.text = "Base %d vs %d · sel %d%s · LMB select · RMB move/atk · build bar · 1-8 deploy" % [
-			player_base.hp, enemy_base.hp, _selected.size(), flags
-		]
+		flags = "Attack-move armed"
+	elif _place_data:
+		flags = "Place %s" % _place_data.display_name
+	elif _selected.size() > 0:
+		flags = "%d selected" % _selected.size()
+	status_label.text = flags
 
 
 func _update_deploy_button_states() -> void:
@@ -617,7 +701,13 @@ func _update_deploy_button_states() -> void:
 func _mouse_over_ui() -> bool:
 	var mp := get_viewport().get_mouse_position()
 	var vr := get_viewport().get_visible_rect().size
-	return mp.y >= vr.y - 150.0 or mp.y <= 88.0
+	if mp.y <= 56.0 or mp.y >= vr.y - 112.0:
+		return true
+	if help_panel.visible and help_panel.get_global_rect().has_point(mp):
+		return true
+	if minimap_panel.get_global_rect().has_point(mp):
+		return true
+	return false
 
 
 func _screen_to_world(screen_pos: Vector2) -> Vector2:
@@ -634,13 +724,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		match key:
 			KEY_ESCAPE:
-				if _place_data:
+				if help_panel.visible:
+					help_panel.visible = false
+				elif _place_data:
 					_cancel_build()
 				elif _attack_move_armed:
 					_attack_move_armed = false
 					_refresh_hud()
 				else:
 					_toggle_pause()
+			KEY_F1:
+				_toggle_help()
+				get_viewport().set_input_as_handled()
 			KEY_A:
 				_place_data = null
 				_attack_move_armed = true
@@ -867,10 +962,103 @@ func _formation_offsets(count: int) -> Array[Vector2]:
 	if count <= 1:
 		out.append(Vector2.ZERO)
 		return out
+	var spacing := balance.formation_spacing if balance else 34.0
 	var cols := int(ceil(sqrt(float(count))))
+	var rows := int(ceil(float(count) / float(cols)))
 	for i in count:
-		out.append(Vector2((i % cols - cols * 0.5) * 26.0, (i / cols - 0.5) * 26.0))
+		var col := i % cols
+		var row := int(i / cols)
+		# Loose staggered grid centered on click point
+		var ox := (float(col) - float(cols - 1) * 0.5) * spacing
+		var oy := (float(row) - float(rows - 1) * 0.5) * spacing * 0.85
+		if row % 2 == 1:
+			ox += spacing * 0.35
+		out.append(Vector2(ox, oy))
 	return out
+
+
+func _update_minimap() -> void:
+	if _minimap_dots == null or map == null:
+		return
+	for c in _minimap_dots.get_children():
+		c.queue_free()
+	var size := minimap_draw.size
+	if size.x < 4.0 or size.y < 4.0:
+		size = Vector2(168, 120)
+	var field_h := balance.field_bottom - balance.field_top
+	var sx := size.x / balance.lane_width
+	var sy := size.y / field_h
+
+	# Lane ribbons
+	for lane_i in balance.lane_count:
+		var ly := (balance.lane_y(lane_i) - balance.field_top) * sy
+		var lane := ColorRect.new()
+		lane.position = Vector2(0, ly - 3.0)
+		lane.size = Vector2(size.x, 6.0)
+		lane.color = Color(0.42, 0.34, 0.22, 0.55)
+		lane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_minimap_dots.add_child(lane)
+
+	for cp in _capture_points:
+		if cp is CapturePoint:
+			var p: CapturePoint = cp
+			var dot := ColorRect.new()
+			dot.size = Vector2(6, 6)
+			dot.position = Vector2(p.global_position.x * sx - 3.0, (p.global_position.y - balance.field_top) * sy - 3.0)
+			match p.owner_team:
+				0:
+					dot.color = Color(0.35, 0.75, 1.0)
+				1:
+					dot.color = Color(1.0, 0.4, 0.35)
+				_:
+					dot.color = Color(0.85, 0.88, 0.9)
+			dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_minimap_dots.add_child(dot)
+
+	for n in get_tree().get_nodes_in_group("battle_units"):
+		if n is CharacterActor and not (n as CharacterActor).is_dead:
+			var u: CharacterActor = n
+			var ud := ColorRect.new()
+			ud.size = Vector2(3, 3)
+			ud.position = Vector2(u.global_position.x * sx - 1.5, (u.global_position.y - balance.field_top) * sy - 1.5)
+			ud.color = Color(0.4, 0.85, 1.0) if u.team == 0 else Color(1.0, 0.45, 0.4)
+			ud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_minimap_dots.add_child(ud)
+
+	# Camera frustum
+	var half := get_viewport().get_visible_rect().size * 0.5 / camera.zoom
+	var cam_r := ColorRect.new()
+	cam_r.position = Vector2((camera.position.x - half.x) * sx, (camera.position.y - half.y - balance.field_top) * sy)
+	cam_r.size = Vector2(half.x * 2.0 * sx, half.y * 2.0 * sy)
+	cam_r.color = Color(1, 1, 1, 0.12)
+	cam_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_minimap_dots.add_child(cam_r)
+
+
+func _on_minimap_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var local := minimap_draw.get_local_mouse_position()
+		var size := minimap_draw.size
+		if size.x < 4.0:
+			size = Vector2(168, 120)
+		var field_h := balance.field_bottom - balance.field_top
+		camera.position = Vector2(
+			clampf(local.x / size.x * balance.lane_width, 0.0, balance.lane_width),
+			balance.field_top + clampf(local.y / size.y * field_h, 0.0, field_h)
+		)
+		_clamp_camera()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		var local2 := minimap_draw.get_local_mouse_position()
+		var size2 := minimap_draw.size
+		if size2.x < 4.0:
+			size2 = Vector2(168, 120)
+		var field_h2 := balance.field_bottom - balance.field_top
+		camera.position = Vector2(
+			clampf(local2.x / size2.x * balance.lane_width, 0.0, balance.lane_width),
+			balance.field_top + clampf(local2.y / size2.y * field_h2, 0.0, field_h2)
+		)
+		_clamp_camera()
 
 
 func _brain_of(unit: CharacterActor) -> Node:

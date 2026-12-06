@@ -1,32 +1,30 @@
 class_name BattleMap
 extends Node2D
-## 3-lane field with forest belts, crossings, and BFS grid pathing.
+## Tall 3-lane field. Visuals are baked 1:1 with the walkability grid.
 
 var balance: BattleBalance
-var cell_size: float = 32.0
+var cell_size: float = 28.0
 var origin: Vector2 = Vector2.ZERO
 var size_cells: Vector2i = Vector2i.ZERO
 
-var _blocked: Dictionary = {}  # Vector2i -> true
-var _visual_root: Node2D
+var _blocked: Dictionary = {}
 var _crossings: Array[Vector2] = []
+var _sprite: Sprite2D
 
 
 func setup(p_balance: BattleBalance) -> void:
 	balance = p_balance
-	cell_size = 32.0
-	origin = Vector2(0.0, balance.field_top - 16.0)
+	cell_size = balance.cell_size
+	origin = Vector2(0.0, balance.field_top)
 	var world_w := balance.lane_width
-	var world_h := (balance.field_bottom - balance.field_top) + 32.0
+	var world_h := balance.field_bottom - balance.field_top
 	size_cells = Vector2i(int(ceil(world_w / cell_size)), int(ceil(world_h / cell_size)))
 	_blocked.clear()
 	_crossings.clear()
-	if _visual_root != null:
-		_visual_root.queue_free()
-	_visual_root = Node2D.new()
-	_visual_root.name = "MapVisuals"
-	add_child(_visual_root)
-	_paint_lanes_and_forest()
+	if _sprite != null:
+		_sprite.queue_free()
+	_carve_lanes_and_crossings()
+	_bake_visuals()
 
 
 func world_to_cell(pos: Vector2) -> Vector2i:
@@ -36,6 +34,10 @@ func world_to_cell(pos: Vector2) -> Vector2i:
 
 func cell_to_world_center(cell: Vector2i) -> Vector2:
 	return origin + Vector2((float(cell.x) + 0.5) * cell_size, (float(cell.y) + 0.5) * cell_size)
+
+
+func cell_to_world_topleft(cell: Vector2i) -> Vector2:
+	return origin + Vector2(float(cell.x) * cell_size, float(cell.y) * cell_size)
 
 
 func is_walkable(cell: Vector2i) -> bool:
@@ -62,17 +64,17 @@ func set_blocked_rect(world_pos: Vector2, footprint: Vector2i, blocked: bool) ->
 func find_path(from_world: Vector2, to_world: Vector2) -> PackedVector2Array:
 	var a := nearest_walkable(world_to_cell(from_world))
 	var b := nearest_walkable(world_to_cell(to_world))
+	var out := PackedVector2Array()
 	if a == b:
-		var single := PackedVector2Array()
-		single.append(to_world if is_world_walkable(to_world) else cell_to_world_center(b))
-		return single
+		out.append(to_world if is_world_walkable(to_world) else cell_to_world_center(b))
+		return out
 	var came: Dictionary = {}
 	var q: Array[Vector2i] = []
 	q.append(a)
 	came[a] = a
 	var found := false
 	var guard := 0
-	while not q.is_empty() and guard < 8000:
+	while not q.is_empty() and guard < 12000:
 		guard += 1
 		var cur: Vector2i = q.pop_front()
 		if cur == b:
@@ -82,13 +84,11 @@ func find_path(from_world: Vector2, to_world: Vector2) -> PackedVector2Array:
 			var n: Vector2i = cur + d
 			if not is_walkable(n) or came.has(n):
 				continue
-			# Prevent cutting corners through blocked diagonals
 			if d.x != 0 and d.y != 0:
 				if not is_walkable(cur + Vector2i(d.x, 0)) or not is_walkable(cur + Vector2i(0, d.y)):
 					continue
 			came[n] = cur
 			q.append(n)
-	var out := PackedVector2Array()
 	if not found:
 		out.append(cell_to_world_center(a))
 		return out
@@ -119,7 +119,7 @@ func nearest_walkable(c: Vector2i) -> Vector2i:
 	c = _clamp_cell(c)
 	if is_walkable(c):
 		return c
-	for r in 8:
+	for r in 10:
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):
 				var n := _clamp_cell(c + Vector2i(dx, dy))
@@ -132,79 +132,105 @@ func _clamp_cell(c: Vector2i) -> Vector2i:
 	return Vector2i(clampi(c.x, 0, size_cells.x - 1), clampi(c.y, 0, size_cells.y - 1))
 
 
-func _paint_lanes_and_forest() -> void:
+func _carve_lanes_and_crossings() -> void:
 	for y in size_cells.y:
 		for x in size_cells.x:
 			_blocked[Vector2i(x, y)] = true
 
-	var lane_half_cells := 2
+	var half := balance.lane_half_cells
 	for lane_i in balance.lane_count:
 		var wy := balance.lane_y(lane_i)
 		var cy := world_to_cell(Vector2(0, wy)).y
-		for y in range(cy - lane_half_cells, cy + lane_half_cells + 1):
+		for y in range(cy - half, cy + half + 1):
 			for x in size_cells.x:
 				_blocked.erase(Vector2i(x, y))
-		var band := ColorRect.new()
-		band.size = Vector2(balance.lane_width, float(lane_half_cells * 2 + 1) * cell_size)
-		band.position = Vector2(0, wy - band.size.y * 0.5)
-		band.color = Color(0.30, 0.34, 0.22, 1.0) if lane_i % 2 == 0 else Color(0.27, 0.32, 0.20, 1.0)
-		_visual_root.add_child(band)
 
-	var gap_cells := 3
-	var x := 8
-	while x < size_cells.x - 4:
+	# Crossings: clear vertical corridors between adjacent lanes
+	var gap := 3
+	var x := 7
+	while x < size_cells.x - 5:
 		for lane_i in balance.lane_count - 1:
 			var y0 := world_to_cell(Vector2(0, balance.lane_y(lane_i))).y
 			var y1 := world_to_cell(Vector2(0, balance.lane_y(lane_i + 1))).y
-			var lo := mini(y0, y1)
-			var hi := maxi(y0, y1)
+			var lo := mini(y0, y1) - half
+			var hi := maxi(y0, y1) + half
 			for yy in range(lo, hi + 1):
-				for xx in range(x, x + gap_cells):
+				for xx in range(x, x + gap):
 					_blocked.erase(Vector2i(xx, yy))
-			var mid := cell_to_world_center(Vector2i(x + 1, int((lo + hi) * 0.5)))
-			_crossings.append(mid)
-			var bridge := ColorRect.new()
-			bridge.size = Vector2(float(gap_cells) * cell_size, float(hi - lo + 1) * cell_size)
-			bridge.position = cell_to_world_center(Vector2i(x, lo)) - Vector2(cell_size * 0.5, cell_size * 0.5)
-			bridge.color = Color(0.33, 0.36, 0.24, 1.0)
-			_visual_root.add_child(bridge)
-		x += 14
+			_crossings.append(cell_to_world_center(Vector2i(x + 1, int((y0 + y1) * 0.5))))
+		x += 13
 
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 42
+
+func _bake_visuals() -> void:
+	var cs := int(cell_size)
+	var img := Image.create(size_cells.x * cs, size_cells.y * cs, false, Image.FORMAT_RGBA8)
+	# Soft grass base
+	img.fill(Color(0.16, 0.23, 0.13, 1.0))
+
 	for y in size_cells.y:
-		for x2 in size_cells.x:
-			var c := Vector2i(x2, y)
-			if not _blocked.has(c):
-				continue
-			if rng.randf() > 0.22:
-				continue
-			var p := cell_to_world_center(c)
-			if rng.randf() < 0.65:
-				_add_tree(p, rng)
+		for x in size_cells.x:
+			var c := Vector2i(x, y)
+			var px := x * cs
+			var py := y * cs
+			if is_walkable(c):
+				_paint_dirt(img, px, py, cs, c)
 			else:
-				_add_rock(p, rng)
+				_paint_forest(img, px, py, cs, c)
+
+	var tex := ImageTexture.create_from_image(img)
+	_sprite = Sprite2D.new()
+	_sprite.texture = tex
+	_sprite.centered = false
+	_sprite.position = origin
+	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(_sprite)
 
 
-func _add_tree(p: Vector2, rng: RandomNumberGenerator) -> void:
-	var trunk := ColorRect.new()
-	trunk.size = Vector2(6, 10)
-	trunk.position = p + Vector2(-3, -2)
-	trunk.color = Color(0.28, 0.18, 0.12)
-	_visual_root.add_child(trunk)
-	var canopy := ColorRect.new()
-	var s := rng.randf_range(14, 22)
-	canopy.size = Vector2(s, s)
-	canopy.position = p + Vector2(-s * 0.5, -s * 0.75)
-	canopy.color = Color(0.14, 0.32, 0.16) if rng.randf() < 0.5 else Color(0.12, 0.28, 0.14)
-	_visual_root.add_child(canopy)
+func _paint_dirt(img: Image, px: int, py: int, cs: int, cell: Vector2i) -> void:
+	var n := ((cell.x * 17 + cell.y * 31) % 7) / 7.0
+	var base := Color(0.46, 0.36, 0.23, 1.0).lightened(n * 0.10 - 0.04)
+	_fill_rect(img, px, py, cs, cs, base)
+	# Texture speckles
+	if ((cell.x + cell.y) % 3) == 0:
+		_fill_rect(img, px + cs / 3, py + cs / 2, 3, 2, Color(0.55, 0.43, 0.28, 1.0))
+	if ((cell.x * 5 + cell.y) % 5) == 0:
+		_fill_rect(img, px + cs / 2, py + cs / 4, 2, 2, Color(0.38, 0.28, 0.18, 1.0))
+	# Dark edge toward forest so lanes read clearly
+	var edge := Color(0.28, 0.20, 0.12, 1.0)
+	if not is_walkable(cell + Vector2i(0, -1)):
+		_fill_rect(img, px, py, cs, 3, edge)
+	if not is_walkable(cell + Vector2i(0, 1)):
+		_fill_rect(img, px, py + cs - 3, cs, 3, edge)
+	if not is_walkable(cell + Vector2i(-1, 0)):
+		_fill_rect(img, px, py, 3, cs, edge)
+	if not is_walkable(cell + Vector2i(1, 0)):
+		_fill_rect(img, px + cs - 3, py, 3, cs, edge)
 
 
-func _add_rock(p: Vector2, rng: RandomNumberGenerator) -> void:
-	var rock := ColorRect.new()
-	var w := rng.randf_range(10, 18)
-	var h := rng.randf_range(8, 14)
-	rock.size = Vector2(w, h)
-	rock.position = p + Vector2(-w * 0.5, -h * 0.5)
-	rock.color = Color(0.38, 0.40, 0.42)
-	_visual_root.add_child(rock)
+func _paint_forest(img: Image, px: int, py: int, cs: int, cell: Vector2i) -> void:
+	var shade := 0.08 + float((cell.x * 13 + cell.y * 7) % 5) * 0.018
+	_fill_rect(img, px, py, cs, cs, Color(shade, shade + 0.09, shade * 0.65, 1.0))
+	var cx := px + cs / 2
+	var cy := py + cs / 2 + 2
+	if ((cell.x * 3 + cell.y * 5) % 5) == 0:
+		# Rock cluster
+		_fill_rect(img, cx - 7, cy - 3, 14, 9, Color(0.40, 0.42, 0.44, 1.0))
+		_fill_rect(img, cx - 2, cy - 8, 8, 6, Color(0.48, 0.50, 0.52, 1.0))
+	else:
+		# Tree: trunk + dual canopy
+		_fill_rect(img, cx - 2, cy - 1, 5, 9, Color(0.30, 0.18, 0.10, 1.0))
+		var s := 15 + ((cell.x + cell.y) % 3) * 2
+		var leaf := Color(0.09, 0.28, 0.12, 1.0) if (cell.x + cell.y) % 2 == 0 else Color(0.07, 0.24, 0.10, 1.0)
+		_fill_rect(img, cx - s / 2, cy - s + 2, s, s, leaf)
+		_fill_rect(img, cx - s / 4, cy - s - 2, int(s * 0.7), int(s * 0.7), Color(0.13, 0.34, 0.15, 1.0))
+
+
+func _fill_rect(img: Image, x: int, y: int, w: int, h: int, color: Color) -> void:
+	var iw := img.get_width()
+	var ih := img.get_height()
+	var rx := maxi(0, x)
+	var ry := maxi(0, y)
+	var rw := mini(iw, x + w) - rx
+	var rh := mini(ih, y + h) - ry
+	if rw > 0 and rh > 0:
+		img.fill_rect(Rect2i(rx, ry, rw, rh), color)

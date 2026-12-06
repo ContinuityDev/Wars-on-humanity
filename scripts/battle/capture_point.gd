@@ -1,6 +1,6 @@
 class_name CapturePoint
 extends Area2D
-## Stand uncontested to capture. Grants passive gold and acts as forward rally.
+## Flag + owner ring + progress arc. Label only while capturing / on hover.
 
 signal owner_changed(point: CapturePoint, new_owner: int)
 
@@ -8,56 +8,71 @@ const OWNER_NONE := -1
 const OWNER_PLAYER := 0
 const OWNER_ENEMY := 1
 
-@export var capture_radius: float = 54.0
+@export var capture_radius: float = 48.0
 @export var capture_time: float = 4.0
 @export var income_per_sec: float = 3.5
 
 var point_id: String = ""
 var owner_team: int = OWNER_NONE
-## -1..1 progress toward player (positive) or enemy (negative) while contesting.
 var progress: float = 0.0
 
 var _ring: Polygon2D
-var _fill: Polygon2D
+var _arc: Line2D
+var _flag: Sprite2D
 var _label: Label
+var _hovered: bool = false
 var _pulse: float = 0.0
 
 
-func setup(id: String, pos: Vector2, radius: float = 54.0, time: float = 4.0, income: float = 3.5) -> void:
+func setup(id: String, pos: Vector2, radius: float = 48.0, time: float = 4.0, income: float = 3.5) -> void:
 	point_id = id
 	global_position = pos
 	capture_radius = radius
 	capture_time = time
 	income_per_sec = income
 	_build_visuals()
+	mouse_entered.connect(func() -> void: _hovered = true; _refresh_visual())
+	mouse_exited.connect(func() -> void: _hovered = false; _refresh_visual())
 
 
 func _build_visuals() -> void:
 	_ring = Polygon2D.new()
-	_ring.polygon = _circle_poly(capture_radius, 28)
-	_ring.color = Color(0.75, 0.78, 0.82, 0.25)
+	_ring.polygon = _circle_poly(capture_radius, 32)
+	_ring.color = Color(0.85, 0.88, 0.9, 0.18)
 	add_child(_ring)
 
-	_fill = Polygon2D.new()
-	_fill.polygon = _circle_poly(capture_radius * 0.15, 20)
-	_fill.color = Color(0.7, 0.72, 0.76, 0.55)
-	add_child(_fill)
+	_arc = Line2D.new()
+	_arc.width = 4.0
+	_arc.default_color = Color(0.9, 0.92, 0.95, 0.9)
+	_arc.closed = false
+	add_child(_arc)
 
-	var core := ColorRect.new()
-	core.size = Vector2(16, 16)
-	core.position = Vector2(-8, -8)
-	core.color = Color(0.85, 0.88, 0.9, 0.9)
-	add_child(core)
+	_flag = Sprite2D.new()
+	if ResourceLoader.exists("res://assets/ui/capture_flag.png"):
+		_flag.texture = load("res://assets/ui/capture_flag.png")
+	_flag.centered = true
+	_flag.position = Vector2(0, -10)
+	add_child(_flag)
 
 	_label = Label.new()
-	_label.position = Vector2(-50, -capture_radius - 22)
-	_label.size = Vector2(100, 18)
+	_label.position = Vector2(-40, -capture_radius - 18)
+	_label.size = Vector2(80, 16)
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.add_theme_font_size_override("font_size", 11)
 	_label.add_theme_color_override("font_outline_color", Color(0.05, 0.06, 0.08))
 	_label.add_theme_constant_override("outline_size", 3)
-	_label.text = "Neutral"
+	_label.visible = false
 	add_child(_label)
+
+	# Hover area
+	var cs := CollisionShape2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = capture_radius
+	cs.shape = circle
+	add_child(cs)
+	monitoring = true
+	monitorable = false
+	input_pickable = true
 
 
 func _process(delta: float) -> void:
@@ -85,50 +100,65 @@ func _process(delta: float) -> void:
 		elif enemies > 0:
 			rate = -1.0 / capture_time
 		elif owner_team == OWNER_NONE:
-			# Decay toward neutral slowly when empty
 			if progress > 0.0:
 				rate = -0.25 / capture_time
 			elif progress < 0.0:
 				rate = 0.25 / capture_time
 
 	progress = clampf(progress + rate * delta, -1.0, 1.0)
-	var prev_owner := owner_team
+	var prev := owner_team
 	if progress >= 1.0:
 		owner_team = OWNER_PLAYER
 	elif progress <= -1.0:
 		owner_team = OWNER_ENEMY
-	elif absf(progress) < 0.05 and players == 0 and enemies == 0:
+	elif absf(progress) < 0.04 and players == 0 and enemies == 0:
 		owner_team = OWNER_NONE
 		progress = 0.0
-
-	if owner_team != prev_owner:
+	if owner_team != prev:
 		owner_changed.emit(self, owner_team)
 	_refresh_visual()
 
 
 func _refresh_visual() -> void:
-	var col := Color(0.75, 0.78, 0.82, 0.35)
-	var name := "Neutral"
+	var col := Color(0.82, 0.85, 0.88, 0.22)
+	var capturing := absf(progress) > 0.04 and owner_team == OWNER_NONE
 	if owner_team == OWNER_PLAYER:
-		col = Color(0.35, 0.65, 1.0, 0.45)
-		name = "Allied"
+		col = Color(0.35, 0.7, 1.0, 0.35)
 	elif owner_team == OWNER_ENEMY:
-		col = Color(1.0, 0.35, 0.35, 0.45)
-		name = "Enemy"
-	elif progress > 0.05:
-		col = Color(0.45, 0.7, 1.0, 0.35)
-		name = "Capturing…"
-	elif progress < -0.05:
-		col = Color(1.0, 0.5, 0.45, 0.35)
-		name = "Losing…"
+		col = Color(1.0, 0.35, 0.35, 0.35)
+	elif progress > 0.04:
+		col = Color(0.45, 0.75, 1.0, 0.28)
+	elif progress < -0.04:
+		col = Color(1.0, 0.55, 0.45, 0.28)
 	_ring.color = col
-	var t := absf(progress)
-	_fill.polygon = _circle_poly(capture_radius * lerpf(0.12, 0.92, t), 24)
-	_fill.color = col.lightened(0.1)
-	_fill.color.a = 0.55 + 0.15 * sin(_pulse * 3.0)
-	if _label:
-		_label.text = "%s  %d%%" % [name, int(round(t * 100.0))]
-		_label.add_theme_color_override("font_color", col.lightened(0.35))
+	_update_arc(absf(progress), col.lightened(0.2))
+	if _flag:
+		_flag.modulate = Color(1, 1, 1) if owner_team == OWNER_NONE else col.lightened(0.4)
+	var show_label := _hovered or capturing
+	_label.visible = show_label
+	if show_label:
+		var name := "Neutral"
+		if owner_team == OWNER_PLAYER:
+			name = "Allied"
+		elif owner_team == OWNER_ENEMY:
+			name = "Enemy"
+		elif progress > 0.04:
+			name = "Capturing"
+		elif progress < -0.04:
+			name = "Contested"
+		_label.text = "%s %d%%" % [name, int(round(absf(progress) * 100.0))]
+		_label.add_theme_color_override("font_color", col.lightened(0.4))
+
+
+func _update_arc(t: float, color: Color) -> void:
+	_arc.clear_points()
+	if t <= 0.02:
+		return
+	_arc.default_color = color
+	var pts := int(lerpf(4, 36, t))
+	for i in pts + 1:
+		var a := -PI * 0.5 + TAU * t * float(i) / float(maxi(1, pts))
+		_arc.add_point(Vector2(cos(a), sin(a)) * (capture_radius - 2.0))
 
 
 func _circle_poly(radius: float, pts: int) -> PackedVector2Array:

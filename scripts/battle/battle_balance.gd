@@ -4,16 +4,19 @@ extends Resource
 
 @export_group("Field")
 @export var lane_width: float = 2800.0
-## Vertical playable band (world Y).
-@export var field_top: float = 200.0
-@export var field_bottom: float = 520.0
+## Tall playable band — fills the view between HUD and bottom panel.
+@export var field_top: float = 40.0
+@export var field_bottom: float = 900.0
 @export var lane_count: int = 3
 @export var player_base_x: float = 140.0
 @export var enemy_base_x: float = 2660.0
 @export var base_max_hp: int = 1200
-## Visual / collision scale for character scenes (sprites are large).
-@export var unit_scale: float = 0.38
-@export var unit_spawn_y_jitter: float = 18.0
+@export var unit_scale: float = 0.36
+@export var unit_spawn_y_jitter: float = 22.0
+@export var cell_size: float = 28.0
+## Half-height of each dirt lane in cells.
+@export var lane_half_cells: int = 3
+@export var formation_spacing: float = 44.0
 
 @export_group("Economy")
 @export var starting_money: int = 180
@@ -51,17 +54,16 @@ extends Resource
 @export var death_despawn_delay: float = 1.1
 @export var aggro_range: float = 220.0
 @export var move_arrive_dist: float = 14.0
-@export var separation_radius: float = 28.0
-@export var separation_strength: float = 90.0
-## Multiplier on UnitStats.range_px while scaled down (keeps melee/ranged feel).
+@export var separation_radius: float = 30.0
+@export var separation_strength: float = 110.0
 @export var range_scale: float = 0.55
 
 @export_group("Camera")
-@export var cam_min_zoom: float = 0.55
-@export var cam_max_zoom: float = 1.35
+@export var cam_min_zoom: float = 0.45
+@export var cam_max_zoom: float = 1.25
 @export var cam_edge_scroll_px: float = 28.0
-@export var cam_edge_speed: float = 520.0
-@export var cam_key_speed: float = 560.0
+@export var cam_edge_speed: float = 560.0
+@export var cam_key_speed: float = 600.0
 
 
 func income_for_level(level: int) -> float:
@@ -101,7 +103,7 @@ func field_mid_y() -> float:
 func lane_y(lane_index: int) -> float:
 	var n := maxi(1, lane_count)
 	var t := (float(lane_index) + 0.5) / float(n)
-	return lerpf(field_top, field_bottom, t)
+	return lerpf(field_top + 40.0, field_bottom - 40.0, t)
 
 
 func clamp_field(pos: Vector2) -> Vector2:
