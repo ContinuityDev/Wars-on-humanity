@@ -1,0 +1,1 @@
+battle_sim ok spawned=8 players_alive=2 enemies_alive=8 money=164 time=8.3 pbase=1200 ebase=1200

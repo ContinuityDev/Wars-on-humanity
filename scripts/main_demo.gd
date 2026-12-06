@@ -31,6 +31,7 @@ func _ready() -> void:
 	_all_items = ItemCatalog.load_all()
 	_build_bag_buttons()
 	_wire_onscreen_controls()
+	_ensure_gallery_back_button()
 	for child in characters_root.get_children():
 		_units.append(child)
 		if child.has_signal("equipment_changed"):
@@ -45,6 +46,23 @@ func _ready() -> void:
 	_play_all("idle")
 	_update_status()
 	_push_log("Click a unit or bag icon · on-screen buttons work in browser · A/Q fight")
+
+
+func _ensure_gallery_back_button() -> void:
+	var ui := get_node_or_null("UI")
+	if ui == null:
+		return
+	if ui.get_node_or_null("BackToMenu") != null:
+		return
+	var btn := Button.new()
+	btn.name = "BackToMenu"
+	btn.text = "Menu"
+	btn.position = Vector2(12, 8)
+	btn.size = Vector2(90, 32)
+	btn.pressed.connect(func() -> void:
+		get_tree().change_scene_to_file("res://scenes/title.tscn")
+	)
+	ui.add_child(btn)
 
 
 func _wire_onscreen_controls() -> void:

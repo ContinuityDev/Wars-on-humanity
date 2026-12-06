@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="BattleBalance" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/battle/battle_balance.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+lane_width = 2800.0
+ground_y = 450.0
+player_base_x = 120.0
+enemy_base_x = 2680.0
+base_max_hp = 1200
+unit_spawn_y_jitter = 8.0
+starting_money = 180
+base_income_per_sec = 12.0
+starting_max_money = 400
+income_mult_by_level = PackedFloat32Array(1, 1.35, 1.75, 2.2, 2.8)
+max_money_by_level = PackedInt32Array(400, 550, 750, 1000, 1400)
+economy_upgrade_costs = PackedInt32Array(120, 220, 360, 520)
+bounty_cost_ratio = 0.35
+bounty_min = 8
+bounty_max = 70
+deploy_cooldown_mult = 1.15
+min_deploy_cooldown = 1.5
+max_deploy_cooldown = 8.0
+max_player_units_alive = 20
+max_enemy_units_alive = 22
+loadout_size = 8
+enemy_starting_budget = 80.0
+enemy_budget_per_sec = 14.0
+enemy_budget_ramp_per_min = 8.0
+enemy_spawn_interval_start = 3.2
+enemy_spawn_interval_min = 1.1
+enemy_interval_shrink_per_min = 0.35
+enemy_max_spend_fraction = 0.65
+enemy_prefer_cheap_until_sec = 45.0
+special_use_chance = 0.45
+projectile_speed = 520.0
+death_despawn_delay = 1.1
+melee_stack_gap = 36.0

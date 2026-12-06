@@ -105,6 +105,17 @@ static func _allies_of(attacker: Node) -> Array:
 	var out: Array = []
 	if attacker == null or attacker.get_tree() == null:
 		return out
+	# Lane battle: same team among battle_units.
+	if attacker.is_in_group("battle_units") and attacker.get("team") != null:
+		var my_team: int = int(attacker.get("team"))
+		for n in attacker.get_tree().get_nodes_in_group("battle_units"):
+			if n == null or n == attacker:
+				continue
+			if int(n.get("team")) != my_team:
+				continue
+			if n is Combatant and not (n as Combatant).is_dead:
+				out.append(n)
+		return out
 	for n in attacker.get_tree().get_nodes_in_group("demo_units"):
 		if n == null or n == attacker:
 			continue

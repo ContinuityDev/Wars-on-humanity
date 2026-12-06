@@ -1,30 +1,53 @@
-# Pixel Character Sprites (Godot 4)
+# Wars on Humanity
 
-**Godot 4.7** **2D / GDScript** — 16 pixel units + **48 item icons** (equipment, trinkets, consumables, materials), data-driven stats/equip, demo with live icon bag. No full game loop yet.
+**Godot 4.7** side-view **lane battle** (Battle Cats / Miragine-style first pass) with 16 pixel units and optional gear. Play in the browser — no download.
 
 ## Play in browser
 
 **https://continuitydev.github.io/Wars-on-humanity/**
 
-1. Push / merge this project to the repo’s `main` branch (or run **Actions → Deploy Godot Web to GitHub Pages → Run workflow**).
-2. In the GitHub repo: **Settings → Pages → Source: GitHub Actions** (if not already set).
-3. Wait for the workflow to finish; the game opens at the URL above (no download).
+The Pages site is served under `/Wars-on-humanity/`. Godot’s Web export uses relative asset URLs (thread support OFF + GL Compatibility).
 
-The Pages site is served under the `/Wars-on-humanity/` subpath. Godot’s Web export uses relative asset URLs, so no extra base-path rewrite is required.
-
-The Web export uses **thread support OFF** (GitHub Pages cannot send the COOP/COEP headers SharedArrayBuffer needs) and the **GL Compatibility** renderer for broad browser support. Local export:
+Local export:
 
 ```bash
 godot --headless --export-release "Web" build/web/index.html
 # then serve build/web over HTTP(S)
 ```
 
+## How to play (lane battle)
+
+1. **Title** → **Play Battle** (or **Edit Loadout & Gear** first).
+2. **Deploy** units from the bottom bar (click or keys `1`–`8`). Each unit has a cost and deploy cooldown.
+3. **Gold** ticks up over time. **Upgrade Economy** raises income and wallet cap (several levels).
+4. Units walk the lane, stop at range, attack (ranged use simple projectiles). Kill enemies for bounty. Destroy the **enemy base** (right) to win; lose if your base falls.
+5. **Pause**, drag / mouse-wheel / arrow keys (`A`/`D`) to pan the camera.
+6. **Unit Gallery** on the title screen opens the old unit/item viewer.
+
+### Default loadout (8)
+
+Goblin Wolf Rider · Dagger Rogue · Bow Archer · Spearman · Swordswoman · Crossbow Archer · Dwarf Axe · Stone Golem
+
+Edit the squad (max 8) and optional equipment on the loadout screen. Balance numbers live in `data/battle/battle_balance.tres`.
+
+### Balance defaults (editable resource)
+
+| Knob | Default |
+|------|---------|
+| Starting gold / max | 180 / 400 |
+| Income | 12/s · upgrades ×1.35…×2.8 |
+| Economy upgrade costs | 120 · 220 · 360 · 520 |
+| Base HP | 1200 each |
+| Lane width | 2800 px |
+| Enemy budget | 80 start · +14/s (ramps) |
+| Kill bounty | ~35% of unit cost (8–70) |
+
 ## Open & run (desktop)
 
 1. Install [Godot 4.7.x](https://godotengine.org/download).
-2. Open `project.godot` → **F5** (main scene is the demo).
+2. Open `project.godot` → **F5** (title → battle).
 
-### Demo controls
+### Gallery controls (Unit Gallery)
 
 | Key / UI | Action |
 |----------|--------|
@@ -32,93 +55,15 @@ godot --headless --export-release "Web" build/web/index.html
 | `A` / `Q` / `R` | Basic attack / special / reset |
 | `Tab` / click unit | Select unit |
 | On-screen buttons | Same actions for browser / mouse |
-| `Z` / `X` / Gear·Consume·Mats | Item category |
-| `[` / `]` / bag icons | Page / pick icon |
-| `E` / Equip/Use | Equip / unequip / use consumable |
-| `U` / Unequip | Unequip all |
+| Bag icons / `E` | Equip / use |
+| `U` | Unequip all |
 
-Stretch mode: `canvas_items` + keep aspect (fits typical browser windows).
-
-## Items (48)
-
-Icons: `assets/items/<sheet>/<id>.png` · Sources: `assets/source/items/` · Resources: `data/items/*.tres`
-
-**Kinds:** Equipment (weapon/armour/accessory) · Consumable · Material  
-**Restrictions:** melee-only, ranged-only, caster-only (`caster` tag on wizard/shaman/cleric)
-
-### Equipment (weapons & armour)
-
-| Item | Slot | Effect |
-|------|------|--------|
-| Sword | Weapon | +5 ATK (melee) |
-| Longbow | Weapon | +4 ATK, +50 range (ranged) |
-| Spear | Weapon | +4 ATK, +25 range (melee; mounted OK) |
-| Warhammer | Weapon | +7 ATK, −8 SPD (melee) |
-| Curved Dagger | Weapon | +3 ATK, +18 SPD, −8% atk CD (melee) |
-| Crossbow | Weapon | +5 ATK, +30 range, +0.1 atk CD (ranged) |
-| Battle Axe | Weapon | +6 ATK, +10 HP (melee) |
-| Crystal Staff | Weapon | +3 ATK, +5 SDEF, +20 range (**caster**) |
-| Bronze Helmet | Armour | +20 HP, +3 DEF |
-| Steel Chestplate | Armour | +40 HP, +6 DEF, −12 SPD |
-| Wooden Shield | Armour | +5 DEF, +15 HP |
-| Leather Boots | Armour | +28 SPD, +2 DEF |
-| Steel Gauntlet | Armour | +3 ATK, +3 DEF |
-| Red Hood | Armour | +12 SPD, +10 HP, +2 SDEF |
-| Green Cloak | Armour | +4 SDEF, +2 DEF, +10% HP |
-| Chainmail Coif | Armour | +25 HP, +4 DEF |
-| Leather Belt | Armour | +8 SPD, +8 HP, +1 ATK |
-
-### Trinkets (accessory)
-
-| Item | Effect |
-|------|--------|
-| Red Crystal Pendant | +3 ATK, +2 SDEF |
-| Sun Amulet | +4 SDEF, +10 HP |
-| Crystal Cluster | +3 SDEF, +15 range |
-| Rune Stone | +2 ATK, +2 SDEF, −5% special CD |
-| Leather Tome | +3 SDEF, −10% special CD (**caster**) |
-| Skull Charm | +1 ATK, **lifesteal 18%** |
-| Green-Gem Ring | +12 SPD, +2 DEF |
-| Hourglass | **−18% special CD** |
-| Lantern | +20 range, +1 SDEF |
-| Feather Charm | +22 SPD, −6% atk CD |
-| Bone Flute | +6 SPD, **first-hit +30%** |
-| Dark Orb | +2 DEF, **thorns 25%** |
-| Crown | +2 DEF, **−12% cost** |
-| Wooden Totem | +15 HP, +2 SDEF |
-| Purple-Gem Amulet | +5 SDEF, +5% HP |
-
-### Consumables
-
-| Item | Effect |
-|------|--------|
-| Red Potion | Heal 50 |
-| Blue Potion | Ready special instantly |
-| Green Potion | Cure + heal 20 |
-| Amber Elixir | +8 ATK / 10s |
-| Bandage | Heal 35 |
-| Herb Bundle | Regen heal 30 |
-| Coin Pouch | +4 DEF / 6s |
-| Coins | Heal 5 |
-
-### Materials (stackable, shop/craft later)
-
-Iron Ingot (12) · Gold Ingot (40) · Blue Ore (18) · Purple Ore (28) · Logs (6) · Sealed Scroll (15) · Wooden Crate (10) · Leather Satchel (14)
-
-### Add an item
-
-Create `ItemData` in the inspector → save `data/items/<id>.tres` with icon under `assets/items/...`. Equip passives: `thorns`, `lifesteal_basic`, `first_hit_bonus`. Consumable effects: `heal`, `restore_special`, `buff_attack`, `buff_defence`, `regen`, `cure`.
-
-## Units
-
-16 units in `data/units/` — see prior roster / inspector. Tags: `mounted`, `caster`.
-
-## Headless
+## Headless checks
 
 ```bash
 godot --path . --headless --import --quit-after 3
-godot --path . --headless --quit-after 2
-godot --path . --script res://scripts/capture_demo.gd
+godot --path . --headless --scene res://scenes/battle.tscn -- --battle-sim
+godot --path . --script res://scripts/capture_battle.gd   # needs display/xvfb
 ```
 
-Artifacts: `artifacts/item_icons_contact_sheet.png`, `artifacts/demo_screenshot.png`.
+Artifacts: `artifacts/battle_screenshot.png`, `artifacts/battle_sim.txt`.

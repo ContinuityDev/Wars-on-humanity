@@ -5,11 +5,15 @@ config_version=5
 
 [application]
 
-config/name="Pixel Character Sprites"
-config/description="Pixel-art unit and item demo for Godot 4 — playable in the browser."
-run/main_scene="res://scenes/main.tscn"
+config/name="Wars on Humanity"
+config/description="Side-view lane battle with pixel units — playable in the browser."
+run/main_scene="res://scenes/title.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
+
+[autoload]
+
+GameState="*res://scripts/battle/game_state.gd"
 
 [display]
 

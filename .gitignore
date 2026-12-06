@@ -6,6 +6,8 @@
 # Local / CI scratch (Pages artifact is built in CI)
 /build/
 .godot-ci/
+*.zip
+*.tpz
 
 # Python
 __pycache__/

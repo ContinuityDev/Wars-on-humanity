@@ -1,3 +1,4 @@
+class_name CharacterActor
 extends Combatant
 ## Reusable character actor: sprite anims + stats + equipment.
 
@@ -20,10 +21,15 @@ var _facing_right: bool = true
 var _selected: bool = false
 var _first_hit_ready: bool = false
 var _first_hit_bonus: float = 0.0
+## When true, hide gallery chrome and skip click-to-select.
+var battle_mode: bool = false
+## 0 = player, 1 = enemy (lane battle).
+var team: int = 0
 
 
 func _ready() -> void:
-	add_to_group("demo_units")
+	if not battle_mode:
+		add_to_group("demo_units")
 	equipment.changed.connect(_on_equipment_changed)
 	_apply_effective_to_combatant(false)
 	super._ready()
@@ -35,12 +41,24 @@ func _ready() -> void:
 	_refresh_first_hit_state()
 	_refresh_hud()
 	_refresh_select_visual()
-	if stat_panel:
-		stat_panel.visible = _selected
-	if cooldown_label:
-		cooldown_label.visible = _selected
-	if name_label:
-		name_label.visible = _selected
+	if battle_mode:
+		if stat_panel:
+			stat_panel.visible = false
+		if cooldown_label:
+			cooldown_label.visible = false
+		if name_label:
+			name_label.visible = false
+		if select_ring:
+			select_ring.visible = false
+		if hp_bar:
+			hp_bar.position.y = -8
+	else:
+		if stat_panel:
+			stat_panel.visible = _selected
+		if cooldown_label:
+			cooldown_label.visible = _selected
+		if name_label:
+			name_label.visible = _selected
 	hp_changed.connect(_on_hp_changed)
 	damaged.connect(_on_damaged)
 
@@ -284,6 +302,10 @@ func _refresh_cooldowns() -> void:
 
 
 func _refresh_select_visual() -> void:
+	if battle_mode:
+		if select_ring:
+			select_ring.visible = false
+		return
 	if select_ring:
 		select_ring.visible = _selected
 	modulate = Color(1.15, 1.2, 0.95) if _selected else Color.WHITE
@@ -301,7 +323,9 @@ func _spawn_float(text: String, color: Color, at: Node2D) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# Click-to-select for the demo.
+	if battle_mode:
+		return
+	# Click-to-select for the gallery demo.
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		var local := to_local(get_global_mouse_position())
 		# Approximate body hitbox around the sprite.

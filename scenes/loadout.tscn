@@ -1,0 +1,96 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/battle/loadout_controller.gd" id="1"]
+
+[node name="Loadout" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+
+[node name="BG" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.11, 0.13, 0.17, 1)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 18
+
+[node name="VBox" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Header" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "Battle Loadout"
+
+[node name="SelectedLabel" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+text = "Loadout 0 / 8"
+
+[node name="UnitScroll" type="ScrollContainer" parent="Margin/VBox"]
+custom_minimum_size = Vector2(0, 260)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="UnitGrid" type="GridContainer" parent="Margin/VBox/UnitScroll"]
+layout_mode = 2
+columns = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+
+[node name="GearHeader" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+text = "Optional gear for focused unit"
+
+[node name="GearScroll" type="ScrollContainer" parent="Margin/VBox"]
+custom_minimum_size = Vector2(0, 160)
+layout_mode = 2
+
+[node name="GearGrid" type="GridContainer" parent="Margin/VBox/GearScroll"]
+layout_mode = 2
+columns = 10
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="Status" type="Label" parent="Margin/VBox"]
+layout_mode = 2
+autowrap_mode = 3
+text = "Status"
+
+[node name="Buttons" type="HBoxContainer" parent="Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Start" type="Button" parent="Margin/VBox/Buttons"]
+custom_minimum_size = Vector2(160, 40)
+layout_mode = 2
+text = "Start Battle"
+
+[node name="ClearGear" type="Button" parent="Margin/VBox/Buttons"]
+custom_minimum_size = Vector2(140, 40)
+layout_mode = 2
+text = "Clear Unit Gear"
+
+[node name="Reset" type="Button" parent="Margin/VBox/Buttons"]
+custom_minimum_size = Vector2(140, 40)
+layout_mode = 2
+text = "Reset Defaults"
+
+[node name="Back" type="Button" parent="Margin/VBox/Buttons"]
+custom_minimum_size = Vector2(120, 40)
+layout_mode = 2
+text = "Back"
