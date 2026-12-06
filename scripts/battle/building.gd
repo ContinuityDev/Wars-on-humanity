@@ -219,11 +219,14 @@ func _refresh_sprite() -> void:
 	if tex != null:
 		_sprite.texture = tex
 		_sprite.scale = Vector2(sc, sc)
+		# Bottom-center foot anchor; flip_h mirrors inside the same draw rect (no shift).
 		_sprite.position = Vector2(-float(tex.get_width()) * sc * 0.5, -float(tex.get_height()) * sc)
+		_sprite.flip_h = data.should_flip_for_team(team) if data else false
 		_sprite.visible = true
 	else:
 		_sprite.visible = false
 	_sprite.modulate = TeamColors.building_modulate(team)
+	# HUD bars stay unflipped (not children of the sprite).
 	var top := _sprite.position.y - 10.0
 	_hp_bar.position = Vector2(-28, top)
 	_upgrade_bar.position = Vector2(-28, top - 8.0)

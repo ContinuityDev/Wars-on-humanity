@@ -63,6 +63,7 @@ description = "Your keep. Upgrade Economy upgrades the base (HP + passive income
 kind = 4
 cost = 0
 footprint = Vector2i(2, 2)
+native_facing = 1
 levels = Array[ExtResource("2")]([SubResource("L1"), SubResource("L2"), SubResource("L3"), SubResource("L4")])
 place_near_base = false
 place_near_capture = false

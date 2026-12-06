@@ -63,6 +63,7 @@ description = "Blocks pathing and soaks damage. Upgrades add HP and bulk."
 kind = 1
 cost = 60
 footprint = Vector2i(1, 1)
+native_facing = 0
 levels = Array[ExtResource("2")]([SubResource("L1"), SubResource("L2"), SubResource("L3"), SubResource("L4")])
 place_near_base = true
 place_near_capture = true

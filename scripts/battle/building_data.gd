@@ -7,6 +7,8 @@ extends Resource
 ## Barracks still uses the placeholder PNG until real art arrives.
 
 enum Kind { TOWER, WALL, MINE, BARRACKS, BASE }
+## Direction the source art faces (before any flip_h).
+enum Facing { LEFT = 0, RIGHT = 1 }
 
 @export var building_id: String = ""
 @export var display_name: String = "Building"
@@ -15,6 +17,8 @@ enum Kind { TOWER, WALL, MINE, BARRACKS, BASE }
 ## Gold to place at level 1.
 @export var cost: int = 100
 @export var footprint: Vector2i = Vector2i(1, 1)
+## How the texture faces in the PNG. Castle faces RIGHT; tower/wall/mine/barracks face LEFT.
+@export var native_facing: Facing = Facing.LEFT
 
 @export_group("Levels")
 ## Exactly 4 entries (level 1..4). Stats + art live here.
@@ -72,6 +76,15 @@ func get_texture(level: int = 1) -> Texture2D:
 	if sprite_path != "" and ResourceLoader.exists(sprite_path):
 		return load(sprite_path) as Texture2D
 	return null
+
+
+## Player (left side) faces RIGHT toward the enemy; enemy faces LEFT toward the player.
+static func desired_facing_for_team(team: int) -> Facing:
+	return Facing.RIGHT if team == 0 else Facing.LEFT
+
+
+func should_flip_for_team(team: int) -> bool:
+	return desired_facing_for_team(team) != native_facing
 
 
 func _legacy_level() -> BuildingLevelStats:

@@ -63,6 +63,7 @@ description = "Shortens unit deploy cooldowns. Placeholder art until a sheet arr
 kind = 3
 cost = 160
 footprint = Vector2i(1, 1)
+native_facing = 0
 levels = Array[ExtResource("2")]([SubResource("L1"), SubResource("L2"), SubResource("L3"), SubResource("L4")])
 place_near_base = true
 place_near_capture = true

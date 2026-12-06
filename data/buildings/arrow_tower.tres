@@ -63,6 +63,7 @@ description = "Auto-fires at enemies. Upgrades raise damage and range."
 kind = 0
 cost = 120
 footprint = Vector2i(1, 1)
+native_facing = 0
 levels = Array[ExtResource("2")]([SubResource("L1"), SubResource("L2"), SubResource("L3"), SubResource("L4")])
 place_near_base = true
 place_near_capture = true

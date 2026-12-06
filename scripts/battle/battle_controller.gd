@@ -630,6 +630,7 @@ func _arm_build(data: BuildingData) -> void:
 		spr.centered = false
 		spr.scale = Vector2(sc, sc)
 		spr.position = Vector2(-float(tex.get_width()) * sc * 0.5, -float(tex.get_height()) * sc)
+		spr.flip_h = data.should_flip_for_team(0)
 		spr.modulate = Color(1, 1, 1, 0.55)
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		_ghost.add_child(spr)

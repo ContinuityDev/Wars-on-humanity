@@ -190,13 +190,14 @@ func _refresh_sprite() -> void:
 	var stats := current_stats()
 	var tex := data.get_texture(level) if data else null
 	var sc := stats.display_scale if stats else 0.55
+	var team := 0 if is_player_base else 1
 	if tex != null:
 		_sprite.texture = tex
 		_sprite.scale = Vector2(sc, sc)
+		# Bottom-center foot; flip_h keeps the draw rect (anchor stable).
 		_sprite.position = Vector2(-float(tex.get_width()) * sc * 0.5, -float(tex.get_height()) * sc)
-	_sprite.modulate = TeamColors.building_modulate(0 if is_player_base else 1)
-	if not is_player_base:
-		_sprite.flip_h = true
+		_sprite.flip_h = data.should_flip_for_team(team) if data else (not is_player_base)
+	_sprite.modulate = TeamColors.building_modulate(team)
 	var top := _sprite.position.y - 12.0
 	_hp_bar.position = Vector2(-36, top)
 	_upgrade_bar.position = Vector2(-36, top - 8.0)
