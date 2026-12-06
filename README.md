@@ -15,7 +15,7 @@ godot --headless --export-release "Web" build/web/index.html
 1. **Title** → **Play Battle** (or **Edit Loadout & Gear**). **Unit Gallery** is the unit/item viewer.
 2. **Units** tab: deploy with `1`–`8`. Rally at your base or an owned capture (right-click with empty selection).
 3. **Buildings** tab: place towers, barricades, mines, barracks near your base or owned captures.
-4. Click a building or your base to open the **info panel** → **Upgrade [U]** (short build time). Base upgrades raise HP/DEF only.
+4. Click your **base** to open the bottom Units/Buildings panel (hidden by default). Click a building for its upgrade panel only. **Upgrade [U]** while selected. Esc deselects.
 5. Destroy the enemy base to win.
 
 ### Controls

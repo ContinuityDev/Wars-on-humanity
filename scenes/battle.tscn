@@ -99,14 +99,15 @@ mouse_filter = 2
 color = Color(0.45, 0.95, 0.55, 0.18)
 
 [node name="BottomPanel" type="PanelContainer" parent="UI"]
+visible = false
 anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 8.0
-offset_top = -248.0
+offset_top = 20.0
 offset_right = -8.0
-offset_bottom = -6.0
+offset_bottom = 262.0
 
 [node name="VBox" type="VBoxContainer" parent="UI/BottomPanel"]
 layout_mode = 2
@@ -154,9 +155,9 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -300.0
-offset_top = -378.0
+offset_top = -130.0
 offset_right = -12.0
-offset_bottom = -258.0
+offset_bottom = -12.0
 mouse_filter = 0
 
 [node name="MinimapDraw" type="ColorRect" parent="UI/Minimap"]
@@ -171,9 +172,9 @@ anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 12.0
-offset_top = -430.0
+offset_top = -190.0
 offset_right = 260.0
-offset_bottom = -258.0
+offset_bottom = -18.0
 
 [node name="VBox" type="VBoxContainer" parent="UI/BuildingInfo"]
 layout_mode = 2
@@ -232,8 +233,9 @@ A then click — attack-move
 H — hold
 U — upgrade selected building / base
 1–8 — deploy
-Buildings tab — place structure
-Click base/building — upgrade panel
+Click base — Units/Buildings panel
+Click building — upgrade panel
+Esc — deselect / cancel
 WASD / edge / MMB — pan
 Wheel — zoom
 F1 / ? — toggle this help

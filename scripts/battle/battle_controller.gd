@@ -87,6 +87,20 @@ var upgrade_table: UnitUpgradeTable
 ## team (0/1) -> unit_id -> track -> level
 var _unit_upgrade_levels: Dictionary = {0: {}, 1: {}}
 var _upgrade_buttons: Dictionary = {} ## "unit|track" -> Button
+var _bottom_panel_open: bool = false
+var _bottom_panel_tween: Tween
+const BOTTOM_PANEL_OPEN_TOP := -248.0
+const BOTTOM_PANEL_OPEN_BOTTOM := -6.0
+const BOTTOM_PANEL_CLOSED_TOP := 20.0
+const BOTTOM_PANEL_CLOSED_BOTTOM := 262.0
+const MINIMAP_OPEN_TOP := -378.0
+const MINIMAP_OPEN_BOTTOM := -258.0
+const MINIMAP_CLOSED_TOP := -130.0
+const MINIMAP_CLOSED_BOTTOM := -12.0
+const BUILDING_INFO_OPEN_TOP := -430.0
+const BUILDING_INFO_OPEN_BOTTOM := -258.0
+const BUILDING_INFO_CLOSED_TOP := -190.0
+const BUILDING_INFO_CLOSED_BOTTOM := -18.0
 
 
 func _ready() -> void:
@@ -221,6 +235,9 @@ func _setup_ui() -> void:
 		e_lab.add_theme_color_override("font_color", TeamColors.enemy.lightened(0.2))
 	_show_units_tab()
 	_setup_minimap()
+	# Hidden until the player selects their keep.
+	_apply_bottom_panel_layout(false, true)
+	_sync_chrome_for_selection()
 
 
 func _show_units_tab() -> void:
@@ -239,6 +256,65 @@ func _show_buildings_tab() -> void:
 	buildings_tab.button_pressed = true
 	deploy_row.visible = false
 	build_row.visible = true
+
+
+func _should_show_bottom_panel() -> bool:
+	return _base_selected or _place_data != null
+
+
+func _sync_chrome_for_selection() -> void:
+	_set_bottom_panel_open(_should_show_bottom_panel())
+	_layout_minimap_and_building_info()
+
+
+func _set_bottom_panel_open(open: bool) -> void:
+	if open == _bottom_panel_open and bottom_panel.visible == open:
+		_layout_minimap_and_building_info()
+		return
+	_bottom_panel_open = open
+	_apply_bottom_panel_layout(open, false)
+
+
+func _apply_bottom_panel_layout(open: bool, instant: bool) -> void:
+	if _bottom_panel_tween and _bottom_panel_tween.is_valid():
+		_bottom_panel_tween.kill()
+	var top := BOTTOM_PANEL_OPEN_TOP if open else BOTTOM_PANEL_CLOSED_TOP
+	var bottom := BOTTOM_PANEL_OPEN_BOTTOM if open else BOTTOM_PANEL_CLOSED_BOTTOM
+	if open:
+		bottom_panel.visible = true
+		bottom_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	if instant:
+		bottom_panel.offset_top = top
+		bottom_panel.offset_bottom = bottom
+		if not open:
+			bottom_panel.visible = false
+			bottom_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_layout_minimap_and_building_info()
+		return
+	_bottom_panel_tween = create_tween()
+	_bottom_panel_tween.set_parallel(true)
+	_bottom_panel_tween.set_ease(Tween.EASE_OUT)
+	_bottom_panel_tween.set_trans(Tween.TRANS_CUBIC)
+	_bottom_panel_tween.tween_property(bottom_panel, "offset_top", top, 0.18)
+	_bottom_panel_tween.tween_property(bottom_panel, "offset_bottom", bottom, 0.18)
+	_bottom_panel_tween.tween_callback(_layout_minimap_and_building_info)
+	if not open:
+		_bottom_panel_tween.chain().tween_callback(func() -> void:
+			if not _bottom_panel_open:
+				bottom_panel.visible = false
+				bottom_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		)
+
+
+func _layout_minimap_and_building_info() -> void:
+	var panel_up := _bottom_panel_open
+	if minimap_panel:
+		minimap_panel.offset_top = MINIMAP_OPEN_TOP if panel_up else MINIMAP_CLOSED_TOP
+		minimap_panel.offset_bottom = MINIMAP_OPEN_BOTTOM if panel_up else MINIMAP_CLOSED_BOTTOM
+	if building_info:
+		# Sit above the bottom panel when it's open; near the bottom edge when closed.
+		building_info.offset_top = BUILDING_INFO_OPEN_TOP if panel_up else BUILDING_INFO_CLOSED_TOP
+		building_info.offset_bottom = BUILDING_INFO_OPEN_BOTTOM if panel_up else BUILDING_INFO_CLOSED_BOTTOM
 
 
 func _toggle_help() -> void:
@@ -771,7 +847,13 @@ func _arm_build(data: BuildingData) -> void:
 	if money < float(data.cost):
 		return
 	_show_buildings_tab()
-	_clear_building_selection()
+	# Clear other-building selection but keep the keep selected so the panel stays up.
+	if _selected_building and is_instance_valid(_selected_building):
+		_selected_building.set_selected(false)
+	_selected_building = null
+	if not _base_selected and player_base:
+		_base_selected = true
+		player_base.set_selected(true)
 	_place_data = data
 	_attack_move_armed = false
 	if _ghost:
@@ -797,6 +879,8 @@ func _arm_build(data: BuildingData) -> void:
 		g.position = Vector2(-18, -30)
 		g.color = Color(0.4, 0.9, 0.5, 0.4)
 		_ghost.add_child(g)
+	_refresh_building_info()
+	_sync_chrome_for_selection()
 	_refresh_hud()
 
 
@@ -805,6 +889,7 @@ func _cancel_build() -> void:
 	if _ghost:
 		_ghost.queue_free()
 		_ghost = null
+	_sync_chrome_for_selection()
 	_refresh_hud()
 
 
@@ -948,7 +1033,12 @@ func _update_deploy_button_states() -> void:
 func _mouse_over_ui() -> bool:
 	var mp := get_viewport().get_mouse_position()
 	var vr := get_viewport().get_visible_rect().size
-	if mp.y <= 56.0 or mp.y >= vr.y - 252.0:
+	if mp.y <= 56.0:
+		return true
+	if _bottom_panel_open and bottom_panel.visible and bottom_panel.get_global_rect().has_point(mp):
+		return true
+	if not _bottom_panel_open and mp.y >= vr.y - 8.0:
+		# Thin dead zone at the very bottom only when the panel is tucked away.
 		return true
 	if help_panel.visible and help_panel.get_global_rect().has_point(mp):
 		return true
@@ -980,8 +1070,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif _attack_move_armed:
 					_attack_move_armed = false
 					_refresh_hud()
+				elif _base_selected or _selected_building != null or not _selected.is_empty():
+					_clear_selection()
+					_clear_building_selection()
+					_sync_chrome_for_selection()
+					_refresh_hud()
 				else:
 					_toggle_pause()
+				get_viewport().set_input_as_handled()
 			KEY_F1:
 				_toggle_help()
 				get_viewport().set_input_as_handled()
@@ -1108,12 +1204,14 @@ func _click_select(world_pos: Vector2, add: bool) -> void:
 		_clear_building_selection()
 		if add:
 			_toggle_select(hit)
+			_sync_chrome_for_selection()
 		else:
 			_set_selection([hit])
 		return
 	if not add:
 		_clear_selection()
 		_clear_building_selection()
+		_sync_chrome_for_selection()
 
 
 func _pick_player_building(world_pos: Vector2) -> BattleBuilding:
@@ -1139,6 +1237,7 @@ func _select_building(b: BattleBuilding) -> void:
 	if b:
 		b.set_selected(true)
 	_refresh_building_info()
+	_sync_chrome_for_selection()
 
 
 func _select_base() -> void:
@@ -1146,7 +1245,10 @@ func _select_base() -> void:
 	_base_selected = true
 	if player_base:
 		player_base.set_selected(true)
+	if _place_data == null:
+		_show_units_tab()
 	_refresh_building_info()
+	_sync_chrome_for_selection()
 
 
 func _clear_building_selection() -> void:
@@ -1243,6 +1345,7 @@ func _box_select(screen_a: Vector2, screen_b: Vector2, add: bool) -> void:
 			if h not in _selected:
 				_selected.append(h)
 				h.set_selected(true)
+		_sync_chrome_for_selection()
 	else:
 		_set_selection(hits)
 
@@ -1480,6 +1583,7 @@ func _set_selection(units: Array) -> void:
 		if u is CharacterActor and not (u as CharacterActor).is_dead:
 			_selected.append(u)
 			(u as CharacterActor).set_selected(true)
+	_sync_chrome_for_selection()
 
 
 func _toggle_select(unit: CharacterActor) -> void:
