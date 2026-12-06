@@ -3,13 +3,14 @@ extends Resource
 ## Tunable RTS-lane battle numbers. Edit data/battle/battle_balance.tres.
 
 @export_group("Field")
-@export var lane_width: float = 2800.0
+## Horizontal world length (base-to-base stretch). Height stays ~3× viewport.
+@export var lane_width: float = 5600.0
 ## World height ~3× viewport so the camera scrolls freely up/down.
 @export var field_top: float = 0.0
 @export var field_bottom: float = 2160.0
 @export var lane_count: int = 3
 @export var player_base_x: float = 140.0
-@export var enemy_base_x: float = 2660.0
+@export var enemy_base_x: float = 5460.0
 @export var base_max_hp: int = 1200
 @export var unit_scale: float = 0.36
 @export var unit_spawn_y_jitter: float = 28.0
@@ -20,17 +21,20 @@ extends Resource
 @export var lane_path_radius: float = 3.2
 @export var map_seed: int = 42
 @export var formation_spacing: float = 44.0
+## Multiplier on unit walk speed (longer map needs a slight nudge).
+@export var move_speed_scale: float = 1.22
 
 @export_group("Economy")
-@export var starting_money: int = 180
-@export var base_income_per_sec: float = 12.0
-@export var starting_max_money: int = 400
-@export var income_mult_by_level: PackedFloat32Array = PackedFloat32Array([1.0, 1.35, 1.75, 2.2, 2.8])
-@export var max_money_by_level: PackedInt32Array = PackedInt32Array([400, 550, 750, 1000, 1400])
-@export var economy_upgrade_costs: PackedInt32Array = PackedInt32Array([120, 220, 360, 520])
+## Tight early game — snowball from mines, captures, and base upgrades.
+@export var starting_money: int = 75
+@export var base_income_per_sec: float = 5.0
+@export var starting_max_money: int = 250
+@export var income_mult_by_level: PackedFloat32Array = PackedFloat32Array([1.0, 1.45, 2.0, 2.7, 3.6])
+@export var max_money_by_level: PackedInt32Array = PackedInt32Array([250, 400, 620, 900, 1300])
+@export var economy_upgrade_costs: PackedInt32Array = PackedInt32Array([100, 180, 300, 460])
 @export var bounty_cost_ratio: float = 0.35
-@export var bounty_min: int = 8
-@export var bounty_max: int = 70
+@export var bounty_min: int = 6
+@export var bounty_max: int = 55
 
 @export_group("Deploy")
 @export var deploy_cooldown_mult: float = 1.15
@@ -42,14 +46,18 @@ extends Resource
 @export var rally_offset_x: float = 110.0
 
 @export_group("Enemy AI")
-@export var enemy_starting_budget: float = 80.0
-@export var enemy_budget_per_sec: float = 14.0
-@export var enemy_budget_ramp_per_min: float = 8.0
-@export var enemy_spawn_interval_start: float = 3.2
-@export var enemy_spawn_interval_min: float = 1.1
-@export var enemy_interval_shrink_per_min: float = 0.35
-@export var enemy_max_spend_fraction: float = 0.65
-@export var enemy_prefer_cheap_until_sec: float = 45.0
+## Scaled with the tighter player economy so neither side is starved/advantaged.
+@export var enemy_starting_budget: float = 35.0
+@export var enemy_budget_per_sec: float = 7.0
+@export var enemy_budget_ramp_per_min: float = 5.0
+@export var enemy_spawn_interval_start: float = 3.4
+@export var enemy_spawn_interval_min: float = 1.2
+@export var enemy_interval_shrink_per_min: float = 0.32
+@export var enemy_max_spend_fraction: float = 0.55
+@export var enemy_prefer_cheap_until_sec: float = 55.0
+@export var enemy_starting_money: float = 70.0
+## Chance each upgrade tick to invest in a unit-type upgrade instead of buildings.
+@export var enemy_unit_upgrade_chance: float = 0.42
 
 @export_group("Combat / RTS")
 @export var special_use_chance: float = 0.45
@@ -62,11 +70,12 @@ extends Resource
 @export var range_scale: float = 0.55
 
 @export_group("Camera")
-@export var cam_min_zoom: float = 0.35
+## Low enough to frame the full 5600×2160 world in a 1280×720 viewport.
+@export var cam_min_zoom: float = 0.22
 @export var cam_max_zoom: float = 1.35
 @export var cam_edge_scroll_px: float = 28.0
-@export var cam_edge_speed: float = 620.0
-@export var cam_key_speed: float = 680.0
+@export var cam_edge_speed: float = 780.0
+@export var cam_key_speed: float = 860.0
 
 @export_group("Team Colors")
 ## Player UI / captures / minimap (units keep natural art). Matches maroon banners.

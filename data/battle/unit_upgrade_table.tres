@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="UnitUpgradeTable" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/battle/unit_upgrade_table.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+max_level = 5
+base_cost = 40
+cost_growth = 1.55
+hp_pct = 0.12
+attack_pct = 0.1
+speed_pct = 0.08
+attack_speed_pct = 0.08
+range_pct = 0.1

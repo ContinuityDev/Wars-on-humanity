@@ -200,6 +200,8 @@ func _move_step(dest: Vector2, delta: float) -> void:
 	if dist < 0.001:
 		return
 	var speed := _unit.get_effective().speed
+	if balance:
+		speed *= balance.move_speed_scale
 	var step := minf(dist, speed * delta)
 	var next := pos + to.normalized() * step
 	# Soft avoid walking into solid cells

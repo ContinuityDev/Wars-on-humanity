@@ -42,10 +42,12 @@ godot --headless --export-release "Web" build/web/index.html
 
 ### Map & systems
 
-- **Tall organic map** (~3× viewport height): three winding dirt routes with forks, chokepoints, and clearings for captures; grass + irregular forest/rock masses; pathing grid matches the baked art (`map_seed` in balance). Camera pans freely and the minimap covers the full world.
+- **Tall organic map** (~5600×2160, ~2× previous length × ~3× viewport height): three winding dirt routes with forks, chokepoints, and clearings for captures; grass + irregular forest/rock masses; pathing grid matches the baked art (`map_seed` in balance). Camera pans freely and the minimap covers the full world.
+- **Tight snowball economy**: start with **75 gold** and **+5/s** base income (enemy mirrored). Growth comes from Gold Mines, captures, and Base upgrades (`data/battle/battle_balance.tres`).
+- **Unit investment** (Units tab): per-type permanent upgrades — HP / ATK / SPD + AS (melee) or RNG (ranged), 5 levels, rising cost from `data/battle/unit_upgrade_table.tres` (base 40g ×1.55/level). Applies to living and future units; enemy AI buys them sometimes.
 - **Capture points**: flag + owner ring + progress arc (label on hover / while capturing).
 - **Buildings** have **4 levels** (3 upgrades). See defaults below.
-- **Enemy AI**: waves, captures, builds, and upgrades its structures (red-tinted art).
+- **Enemy AI**: waves, captures, builds, structure upgrades, and unit upgrades (blue-tinted art).
 - Balance: `data/battle/battle_balance.tres`
 - **Team colors** (edit in `battle_balance.tres` / `TeamColors`): player = maroon/red (HUD, captures, minimap; units keep natural art), enemy = medium blue tint on units/buildings plus matching HUD.
 

@@ -179,8 +179,8 @@ func _generate_organic_map() -> void:
 		_lane_polylines.append(poly)
 		_carve_polyline(poly, balance.lane_path_radius, true)
 
-	# Cross-paths that fork/rejoin between adjacent lanes
-	var cross_xs: Array[float] = [0.18, 0.32, 0.48, 0.62, 0.78]
+	# Cross-paths that fork/rejoin between adjacent lanes (scaled for longer map)
+	var cross_xs: Array[float] = [0.12, 0.24, 0.36, 0.48, 0.60, 0.72, 0.86]
 	for xi in cross_xs.size():
 		var xt := cross_xs[xi]
 		for lane_i in n_lanes - 1:
@@ -191,13 +191,17 @@ func _generate_organic_map() -> void:
 			_carve_polyline(connector, radius, false)
 			_crossings.append(cell_to_world_center(world_to_cell((a + b) * 0.5)))
 
-	# Clearings for capture points along routes
+	# Clearings for capture points — ~2–3 per lane, spread along the longer routes
 	var clearing_specs: Array[Dictionary] = [
-		{"lane": 0, "t": 0.28, "r": 5.0},
-		{"lane": 1, "t": 0.50, "r": 6.0},
-		{"lane": 2, "t": 0.72, "r": 5.0},
-		{"lane": 2, "t": 0.38, "r": 4.5},
-		{"lane": 0, "t": 0.62, "r": 4.5},
+		{"lane": 0, "t": 0.22, "r": 5.0},
+		{"lane": 0, "t": 0.50, "r": 5.0},
+		{"lane": 0, "t": 0.78, "r": 4.5},
+		{"lane": 1, "t": 0.30, "r": 6.0},
+		{"lane": 1, "t": 0.55, "r": 5.5},
+		{"lane": 1, "t": 0.80, "r": 5.0},
+		{"lane": 2, "t": 0.18, "r": 4.5},
+		{"lane": 2, "t": 0.45, "r": 5.0},
+		{"lane": 2, "t": 0.70, "r": 5.0},
 	]
 	for spec in clearing_specs:
 		var li: int = clampi(int(spec.lane), 0, n_lanes - 1)
@@ -220,14 +224,17 @@ func _make_lane_polyline(lane_i: int, n_lanes: int) -> PackedVector2Array:
 	var base_y := balance.lane_y(lane_i)
 	var amp := (balance.field_bottom - balance.field_top) * 0.055
 	var poly := PackedVector2Array()
-	var steps := 48
+	# More samples on the longer map so winding density stays similar.
+	var steps := maxi(48, int(round(balance.lane_width / 58.0)))
 	for s in steps + 1:
 		var t := float(s) / float(steps)
 		var x := lerpf(40.0, balance.lane_width - 40.0, t)
 		# Layered sines + seed offset for organic wobble; lanes stay roughly separated.
+		# Frequency scales with length so curves don't stretch flat.
 		var phase := float(lane_i) * 1.7 + float(_seed) * 0.01
-		var wobble := sin(t * TAU * 1.5 + phase) * amp
-		wobble += sin(t * TAU * 3.2 + phase * 1.3) * amp * 0.35
+		var freq := balance.lane_width / 2800.0
+		var wobble := sin(t * TAU * 1.5 * freq + phase) * amp
+		wobble += sin(t * TAU * 3.2 * freq + phase * 1.3) * amp * 0.35
 		wobble += (_hash01(lane_i * 97 + s * 13 + _seed) - 0.5) * amp * 0.55
 		# Slight vertical bias so lanes fan
 		var fan := (float(lane_i) - float(n_lanes - 1) * 0.5) * amp * 0.15

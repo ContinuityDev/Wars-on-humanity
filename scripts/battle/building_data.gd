@@ -40,7 +40,7 @@ enum Facing { LEFT = 0, RIGHT = 1 }
 @export_group("Placement")
 @export var place_near_base: bool = true
 @export var place_near_capture: bool = true
-@export var place_radius: float = 160.0
+@export var place_radius: float = 200.0
 
 
 func level_count() -> int:

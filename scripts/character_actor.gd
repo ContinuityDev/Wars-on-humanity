@@ -25,6 +25,9 @@ var _first_hit_bonus: float = 0.0
 var battle_mode: bool = false
 ## 0 = player, 1 = enemy (lane battle).
 var team: int = 0
+## Permanent type upgrades for this match: track_id -> level.
+var battle_upgrades: Dictionary = {}
+var upgrade_table: UnitUpgradeTable = null
 
 
 func _ready() -> void:
@@ -73,7 +76,24 @@ func _process(delta: float) -> void:
 
 
 func get_effective() -> EffectiveStats:
-	return EffectiveStats.compute(stats, equipment.all_equipped())
+	var eff := EffectiveStats.compute(stats, equipment.all_equipped())
+	if upgrade_table != null and not battle_upgrades.is_empty():
+		upgrade_table.apply(eff, battle_upgrades)
+	return eff
+
+
+func set_battle_upgrades(levels: Dictionary, table: UnitUpgradeTable) -> void:
+	battle_upgrades = levels.duplicate()
+	upgrade_table = table
+	if not is_inside_tree():
+		return
+	# Preserve HP ratio when permanent upgrades refresh mid-fight.
+	var ratio := 1.0 if max_hp <= 0 else float(hp) / float(max_hp)
+	_apply_effective_to_combatant(false)
+	if not is_dead:
+		hp = clampi(int(round(float(max_hp) * ratio)), 1, max_hp)
+		hp_changed.emit(hp, max_hp)
+	_refresh_hud()
 
 
 func set_selected(value: bool) -> void:

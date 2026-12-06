@@ -62,7 +62,7 @@ var _ghost: Node2D = null
 var enemy_budget: float = 0.0
 var enemy_spawn_cd: float = 2.0
 var enemy_build_cd: float = 8.0
-var enemy_money: float = 160.0
+var enemy_money: float = 70.0
 
 var rally_point: Vector2 = Vector2.ZERO
 var _selected: Array[CharacterActor] = []
@@ -84,11 +84,18 @@ var _base_data: BuildingData
 var _selected_building: BattleBuilding = null
 var _base_selected: bool = false
 var enemy_upgrade_cd: float = 12.0
+var upgrade_table: UnitUpgradeTable
+## team (0/1) -> unit_id -> track -> level
+var _unit_upgrade_levels: Dictionary = {0: {}, 1: {}}
+var _upgrade_buttons: Dictionary = {} ## "unit|track" -> Button
 
 
 func _ready() -> void:
 	balance = GameState.balance if GameState.balance else BattleBalance.new()
 	TeamColors.apply_from_balance(balance)
+	upgrade_table = load("res://data/battle/unit_upgrade_table.tres") as UnitUpgradeTable
+	if upgrade_table == null:
+		upgrade_table = UnitUpgradeTable.new()
 	_loadout = GameState.selected_unit_ids.duplicate()
 	if _loadout.is_empty():
 		_loadout = UnitRoster.DEFAULT_LOADOUT.duplicate()
@@ -100,6 +107,7 @@ func _ready() -> void:
 	_setup_ui()
 	money = float(balance.starting_money)
 	enemy_budget = balance.enemy_starting_budget
+	enemy_money = balance.enemy_starting_money
 	enemy_spawn_cd = balance.enemy_spawn_interval_start
 	rally_point = Vector2(balance.player_base_x + balance.rally_offset_x, balance.field_mid_y())
 	_update_rally_marker()
@@ -153,11 +161,15 @@ func _spawn_capture_points() -> void:
 		spots = map.clearing_points()
 	if spots.is_empty():
 		spots = [
-			Vector2(balance.lane_width * 0.28, balance.lane_y(0)),
-			Vector2(balance.lane_width * 0.50, balance.lane_y(1)),
-			Vector2(balance.lane_width * 0.72, balance.lane_y(2)),
-			Vector2(balance.lane_width * 0.40, balance.lane_y(2)),
-			Vector2(balance.lane_width * 0.62, balance.lane_y(0)),
+			Vector2(balance.lane_width * 0.22, balance.lane_y(0)),
+			Vector2(balance.lane_width * 0.50, balance.lane_y(0)),
+			Vector2(balance.lane_width * 0.78, balance.lane_y(0)),
+			Vector2(balance.lane_width * 0.30, balance.lane_y(1)),
+			Vector2(balance.lane_width * 0.55, balance.lane_y(1)),
+			Vector2(balance.lane_width * 0.80, balance.lane_y(1)),
+			Vector2(balance.lane_width * 0.18, balance.lane_y(2)),
+			Vector2(balance.lane_width * 0.45, balance.lane_y(2)),
+			Vector2(balance.lane_width * 0.70, balance.lane_y(2)),
 		]
 	for i in spots.size():
 		var pos: Vector2 = spots[i]
@@ -260,27 +272,49 @@ func _build_deploy_bar() -> void:
 	for c in deploy_row.get_children():
 		c.queue_free()
 	_deploy_buttons.clear()
+	_upgrade_buttons.clear()
 	var i := 0
 	for unit_id in _loadout:
 		var stats := UnitRoster.load_stats(unit_id)
 		if stats == null:
 			continue
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 2)
+		cell.custom_minimum_size = Vector2(92, 0)
+
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(88, 64)
+		btn.custom_minimum_size = Vector2(92, 52)
 		btn.clip_text = true
 		btn.expand_icon = true
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		btn.add_theme_font_size_override("font_size", 11)
 		var portrait := UnitRoster.portrait_for(unit_id)
 		if portrait:
 			btn.icon = portrait
-		btn.text = "%d  [%d]" % [stats.cost, (i % 9) + 1]
+		btn.text = "%d [%d]" % [stats.cost, (i % 9) + 1]
 		btn.tooltip_text = stats.display_name
 		btn.pressed.connect(_try_deploy.bind(unit_id))
-		deploy_row.add_child(btn)
+		cell.add_child(btn)
 		_deploy_buttons[unit_id] = btn
 		_deploy_cds[unit_id] = 0.0
+
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 2)
+		grid.add_theme_constant_override("v_separation", 2)
+		for track in UnitUpgradeTable.tracks_for(stats):
+			var ub := Button.new()
+			ub.custom_minimum_size = Vector2(44, 18)
+			ub.add_theme_font_size_override("font_size", 9)
+			ub.focus_mode = Control.FOCUS_NONE
+			ub.pressed.connect(_try_buy_unit_upgrade.bind(unit_id, track, 0))
+			grid.add_child(ub)
+			_upgrade_buttons["%s|%s" % [unit_id, track]] = ub
+		cell.add_child(grid)
+		deploy_row.add_child(cell)
 		i += 1
+	_refresh_upgrade_buttons()
 
 
 func _build_build_bar() -> void:
@@ -422,8 +456,11 @@ func _tick_enemy(delta: float) -> void:
 
 	enemy_upgrade_cd -= delta
 	if enemy_upgrade_cd <= 0.0:
-		enemy_upgrade_cd = randf_range(8.0, 14.0)
-		_enemy_try_upgrade()
+		enemy_upgrade_cd = randf_range(9.0, 15.0)
+		if randf() < balance.enemy_unit_upgrade_chance:
+			_enemy_try_unit_upgrade()
+		else:
+			_enemy_try_upgrade()
 
 	# Send idle-ish waves: occasionally order nearby enemy units toward player captures/base
 	if Engine.get_process_frames() % 90 == 0:
@@ -490,6 +527,25 @@ func _enemy_try_upgrade() -> void:
 		enemy_money -= float(c)
 
 
+func _enemy_try_unit_upgrade() -> void:
+	## Spend gold on a cheap unit-type upgrade when affordable.
+	var options: Array[Dictionary] = []
+	for id in UnitRoster.all_ids():
+		var stats := UnitRoster.load_stats(id)
+		if stats == null:
+			continue
+		for track in UnitUpgradeTable.tracks_for(stats):
+			var lv := _upgrade_level(1, id, track)
+			var cost := upgrade_table.cost_to_upgrade(lv)
+			if cost > 0 and enemy_money >= float(cost):
+				options.append({"id": id, "track": track, "cost": cost, "lv": lv})
+	if options.is_empty():
+		return
+	options.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.cost) < int(b.cost))
+	var pick: Dictionary = options[randi() % mini(4, options.size())]
+	_buy_unit_upgrade(1, str(pick.id), str(pick.track), true)
+
+
 func _enemy_build_site(data: BuildingData) -> Vector2:
 	var anchors: Array[Vector2] = [Vector2(balance.enemy_base_x - 120.0, balance.field_mid_y())]
 	for cp in _capture_points:
@@ -538,6 +594,93 @@ func _try_deploy(unit_id: String) -> void:
 		_refresh_hud()
 
 
+func _upgrade_level(team: int, unit_id: String, track: String) -> int:
+	var by_unit: Dictionary = _unit_upgrade_levels.get(team, {})
+	var levels: Dictionary = by_unit.get(unit_id, {})
+	return int(levels.get(track, 0))
+
+
+func _upgrade_levels_for(team: int, unit_id: String) -> Dictionary:
+	var by_unit: Dictionary = _unit_upgrade_levels.get(team, {})
+	var levels: Dictionary = by_unit.get(unit_id, {})
+	return levels.duplicate()
+
+
+func _try_buy_unit_upgrade(unit_id: String, track: String, team: int = 0) -> void:
+	if match_over or paused or team != 0:
+		return
+	_buy_unit_upgrade(0, unit_id, track, false)
+
+
+func _buy_unit_upgrade(team: int, unit_id: String, track: String, use_enemy_money: bool) -> bool:
+	if upgrade_table == null:
+		return false
+	var lv := _upgrade_level(team, unit_id, track)
+	var cost := upgrade_table.cost_to_upgrade(lv)
+	if cost < 0:
+		return false
+	if use_enemy_money:
+		if enemy_money < float(cost):
+			return false
+		enemy_money -= float(cost)
+	else:
+		if money < float(cost):
+			return false
+		money -= float(cost)
+	if not _unit_upgrade_levels.has(team):
+		_unit_upgrade_levels[team] = {}
+	var by_unit: Dictionary = _unit_upgrade_levels[team]
+	if not by_unit.has(unit_id):
+		by_unit[unit_id] = {}
+	var levels: Dictionary = by_unit[unit_id]
+	levels[track] = lv + 1
+	by_unit[unit_id] = levels
+	_unit_upgrade_levels[team] = by_unit
+	_apply_upgrades_to_living(team, unit_id)
+	_refresh_upgrade_buttons()
+	_refresh_hud()
+	return true
+
+
+func _apply_upgrades_to_living(team: int, unit_id: String) -> void:
+	var levels := _upgrade_levels_for(team, unit_id)
+	for u in get_tree().get_nodes_in_group("battle_units"):
+		if not (u is CharacterActor):
+			continue
+		var actor: CharacterActor = u
+		if actor.is_dead or actor.team != team:
+			continue
+		if actor.stats == null or actor.stats.unit_id != unit_id:
+			continue
+		actor.set_battle_upgrades(levels, upgrade_table)
+
+
+func _refresh_upgrade_buttons() -> void:
+	if upgrade_table == null:
+		return
+	for key in _upgrade_buttons.keys():
+		var parts: PackedStringArray = str(key).split("|")
+		if parts.size() != 2:
+			continue
+		var unit_id := parts[0]
+		var track := parts[1]
+		var btn: Button = _upgrade_buttons[key]
+		var lv := _upgrade_level(0, unit_id, track)
+		var cost := upgrade_table.cost_to_upgrade(lv)
+		var label := UnitUpgradeTable.track_label(track)
+		var short := UnitUpgradeTable.track_short(track)
+		if cost < 0:
+			btn.text = "%s%d" % [short, lv]
+			btn.disabled = true
+			btn.tooltip_text = "%s max (Lv%d  %s)" % [label, lv, upgrade_table.bonus_text(track, lv)]
+		else:
+			btn.text = "%s%d %d" % [short, lv, cost]
+			btn.disabled = money < float(cost) or match_over
+			btn.tooltip_text = "%s Lv%d→%d  %s  (%dg)" % [
+				label, lv, lv + 1, upgrade_table.next_bonus_text(track), cost
+			]
+
+
 func _spawn_unit(unit_id: String, team: int, gear: Array, lane_override: int) -> bool:
 	var packed := UnitRoster.load_scene(unit_id)
 	if packed == null:
@@ -548,6 +691,7 @@ func _spawn_unit(unit_id: String, team: int, gear: Array, lane_override: int) ->
 	actor.battle_mode = true
 	actor.team = team
 	actor.scale = Vector2(balance.unit_scale, balance.unit_scale)
+	actor.set_battle_upgrades(_upgrade_levels_for(team, unit_id), upgrade_table)
 	for item in gear:
 		if item is ItemData:
 			actor.equip_item(item)
@@ -800,12 +944,13 @@ func _update_deploy_button_states() -> void:
 		var btn2: Button = _build_buttons[id]
 		if data:
 			btn2.disabled = money < float(data.cost) or match_over or paused
+	_refresh_upgrade_buttons()
 
 
 func _mouse_over_ui() -> bool:
 	var mp := get_viewport().get_mouse_position()
 	var vr := get_viewport().get_visible_rect().size
-	if mp.y <= 56.0 or mp.y >= vr.y - 112.0:
+	if mp.y <= 56.0 or mp.y >= vr.y - 172.0:
 		return true
 	if help_panel.visible and help_panel.get_global_rect().has_point(mp):
 		return true
@@ -1217,7 +1362,7 @@ func _update_minimap() -> void:
 		c.queue_free()
 	var size := minimap_draw.size
 	if size.x < 4.0 or size.y < 4.0:
-		size = Vector2(168, 120)
+		size = Vector2(276, 106)
 	var field_h := balance.field_bottom - balance.field_top
 	var sx := size.x / balance.lane_width
 	var sy := size.y / field_h
@@ -1281,7 +1426,7 @@ func _on_minimap_input(event: InputEvent) -> void:
 		var local := minimap_draw.get_local_mouse_position()
 		var size := minimap_draw.size
 		if size.x < 4.0:
-			size = Vector2(168, 120)
+			size = Vector2(276, 106)
 		var field_h := balance.field_bottom - balance.field_top
 		camera.position = Vector2(
 			clampf(local.x / size.x * balance.lane_width, 0.0, balance.lane_width),
@@ -1419,6 +1564,19 @@ func _to_menu() -> void:
 
 func _run_sim() -> void:
 	await get_tree().create_timer(0.5).timeout
+	# Confirm each lane paths base-to-base on the longer map
+	var path_ok := 0
+	if map:
+		for lane_i in balance.lane_count:
+			var a := map.lane_spawn_world(0, lane_i)
+			var b := map.lane_spawn_world(1, lane_i)
+			var path := map.find_path(a, b)
+			var span := 0.0
+			for j in path.size():
+				if j > 0:
+					span += path[j - 1].distance_to(path[j])
+			if path.size() >= 8 and span > balance.lane_width * 0.55:
+				path_ok += 1
 	var spawned := 0
 	for unit_id in _loadout:
 		money += 200.0
@@ -1439,6 +1597,10 @@ func _run_sim() -> void:
 		money += 200.0
 		_place_building(wall, 0, Vector2(balance.player_base_x + 220.0, balance.lane_y(1)))
 	money += 800.0
+	# Buy a couple unit upgrades so the system is exercised
+	if _loadout.size() > 0:
+		_buy_unit_upgrade(0, str(_loadout[0]), UnitUpgradeTable.TRACK_HP, false)
+		_buy_unit_upgrade(0, str(_loadout[0]), UnitUpgradeTable.TRACK_ATTACK, false)
 	for n in get_tree().get_nodes_in_group("battle_player_buildings"):
 		if n is BattleBuilding and (n as BattleBuilding).can_upgrade():
 			var b: BattleBuilding = n
@@ -1453,13 +1615,14 @@ func _run_sim() -> void:
 	_select_all_player()
 	if _capture_points.size() > 0:
 		_order_attack_move((_capture_points[0] as CapturePoint).global_position)
-	enemy_budget = 700.0
-	enemy_money = 600.0
+	enemy_budget = 400.0
+	enemy_money = 400.0
 	for _i in 8:
 		_enemy_try_spawn()
 		await get_tree().create_timer(0.08).timeout
 	_enemy_try_build()
 	_enemy_try_upgrade()
+	_enemy_try_unit_upgrade()
 	await get_tree().create_timer(8.0).timeout
 	var owned := 0
 	for cp in _capture_points:
@@ -1470,13 +1633,14 @@ func _run_sim() -> void:
 	for n2 in get_tree().get_nodes_in_group("battle_buildings"):
 		if n2 is BattleBuilding:
 			max_lv = maxi(max_lv, (n2 as BattleBuilding).level)
-	var report := "battle_sim ok rts+map spawned=%d players=%d enemies=%d money=%d captures=%d buildings=%d max_bld_lv=%d base_lv=%d time=%.1f\n" % [
+	var report := "battle_sim ok rts+map spawned=%d players=%d enemies=%d money=%d captures=%d buildings=%d max_bld_lv=%d base_lv=%d path_ok=%d/%d world=%dx%d time=%.1f\n" % [
 		spawned, _count_team(0), _count_team(1), int(money), owned, bcount, max_lv,
-		player_base.level if player_base else 1, match_time
+		player_base.level if player_base else 1, path_ok, balance.lane_count,
+		int(balance.lane_width), int(balance.field_bottom - balance.field_top), match_time
 	]
 	var f := FileAccess.open("res://artifacts/battle_sim.txt", FileAccess.WRITE)
 	if f:
 		f.store_string(report)
 		f.close()
 	print(report)
-	get_tree().quit(0)
+	get_tree().quit(0 if path_ok == balance.lane_count else 2)
