@@ -4,13 +4,13 @@
 
 ## Play in browser
 
-Once the GitHub repo is public under ContinuityDev and Pages is enabled:
-
-**https://continuitydev.github.io/\<repo\>/**
+**https://continuitydev.github.io/Wars-on-humanity/**
 
 1. Push / merge this project to the repo’s `main` branch (or run **Actions → Deploy Godot Web to GitHub Pages → Run workflow**).
-2. In the GitHub repo: **Settings → Pages → Source: GitHub Actions**.
+2. In the GitHub repo: **Settings → Pages → Source: GitHub Actions** (if not already set).
 3. Wait for the workflow to finish; the game opens at the URL above (no download).
+
+The Pages site is served under the `/Wars-on-humanity/` subpath. Godot’s Web export uses relative asset URLs, so no extra base-path rewrite is required.
 
 The Web export uses **thread support OFF** (GitHub Pages cannot send the COOP/COEP headers SharedArrayBuffer needs) and the **GL Compatibility** renderer for broad browser support. Local export:
 
