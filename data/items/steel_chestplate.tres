@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/equipment/steel_chestplate.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+item_id = "steel_chestplate"
+display_name = "Steel Chestplate"
+description = "+40 HP, +6 DEF, -12 Speed."
+icon = ExtResource("2")
+kind = 0
+slot = 1
+restriction = 0
+flat_max_hp = 40
+flat_defence = 6
+flat_speed = -12.0

@@ -11,6 +11,7 @@ var special_defence: int = 10
 var range_px: float = 80.0
 var speed: float = 120.0
 var attack_cooldown: float = 1.0
+var special_cooldown_mult: float = 1.0
 var cost: int = 100
 var is_ranged: bool = false
 var tags: PackedStringArray = []
@@ -50,6 +51,7 @@ static func compute(base: UnitStats, equipped: Array) -> EffectiveStats:
 		"range_px": 0.0,
 		"speed": 0.0,
 		"attack_cooldown": 0.0,
+		"special_cooldown": 0.0,
 		"cost": 0.0,
 	}
 
@@ -57,6 +59,8 @@ static func compute(base: UnitStats, equipped: Array) -> EffectiveStats:
 		if item == null:
 			continue
 		var it: ItemData = item
+		if not it.is_equippable():
+			continue
 		flat.max_hp += it.flat_max_hp
 		flat.attack += it.flat_attack
 		flat.defence += it.flat_defence
@@ -72,6 +76,7 @@ static func compute(base: UnitStats, equipped: Array) -> EffectiveStats:
 		pct.range_px += it.pct_range_px
 		pct.speed += it.pct_speed
 		pct.attack_cooldown += it.pct_attack_cooldown
+		pct.special_cooldown += it.pct_special_cooldown
 		pct.cost += it.pct_cost
 		if it.passive_id != "":
 			e.passives.append(it)
@@ -87,6 +92,7 @@ static func compute(base: UnitStats, equipped: Array) -> EffectiveStats:
 		0.2,
 		(base.attack_cooldown + flat.attack_cooldown) * (1.0 - pct.attack_cooldown)
 	)
+	e.special_cooldown_mult = maxf(0.35, 1.0 - pct.special_cooldown)
 	e.cost = maxi(1, int(round((float(base.cost + flat.cost)) * (1.0 + pct.cost))))
 	return e
 

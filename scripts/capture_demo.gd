@@ -1,6 +1,5 @@
 extends SceneTree
-## Load main scene, equip sample gear, fight dummy, save PNG.
-## Usage: godot --path . --script res://scripts/capture_demo.gd
+## Load main, equip sample gear, capture PNG.
 
 
 func _init() -> void:
@@ -18,7 +17,6 @@ func _run() -> void:
 
 	var main := get_root().get_child(get_root().get_child_count() - 1)
 	if main:
-		# Equip a visible loadout on the dwarf for the screenshot.
 		if main.has_method("_select_index"):
 			main._select_index(0)
 		var items: Array = ItemCatalog.load_all()
@@ -27,9 +25,11 @@ func _run() -> void:
 			by_id[it.item_id] = it
 		var unit = main._selected_unit() if main.has_method("_selected_unit") else null
 		if unit:
-			for id in ["iron_cleaver", "oak_plate", "thorn_band"]:
+			for id in ["battle_axe", "steel_chestplate", "skull_charm"]:
 				if by_id.has(id):
 					unit.equip_item(by_id[id])
+		if main.has_method("_set_category"):
+			main._set_category(0)
 		if main.has_method("_refresh_equip_panel"):
 			main._refresh_equip_panel()
 		if main.has_method("_all_basic_attack"):
@@ -42,14 +42,8 @@ func _run() -> void:
 		push_error("No viewport image")
 		quit(1)
 		return
-
-	var out_path := "res://artifacts/demo_screenshot.png"
-	var abs_path := ProjectSettings.globalize_path(out_path)
+	var abs_path := ProjectSettings.globalize_path("res://artifacts/demo_screenshot.png")
 	DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
-	var save_err := img.save_png(abs_path)
-	if save_err != OK:
-		push_error("save_png failed: %s" % save_err)
-		quit(1)
-		return
+	img.save_png(abs_path)
 	print("Wrote screenshot: ", abs_path)
 	quit(0)

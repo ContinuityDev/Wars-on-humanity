@@ -30,9 +30,13 @@ func equip(item: ItemData, base_stats: UnitStats) -> String:
 	## Returns empty string on success, otherwise an error message.
 	if item == null:
 		return "no item"
+	if not item.is_equippable():
+		return "not equippable"
 	if not item.can_equip_on(base_stats):
 		return "restricted for this unit"
 	var key := item.slot_key()
+	if key == "":
+		return "no slot"
 	_slots[key] = item
 	changed.emit()
 	return ""

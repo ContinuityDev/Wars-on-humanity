@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/equipment/chainmail_coif.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+item_id = "chainmail_coif"
+display_name = "Chainmail Coif"
+description = "+25 HP, +4 DEF."
+icon = ExtResource("2")
+kind = 0
+slot = 1
+restriction = 0
+flat_max_hp = 25
+flat_defence = 4

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/equipment/crossbow.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+item_id = "crossbow"
+display_name = "Crossbow"
+description = "Heavy quarrels. +5 ATK, +30 range, +0.1 atk CD."
+icon = ExtResource("2")
+kind = 0
+slot = 0
+restriction = 2
+flat_attack = 5
+flat_range_px = 30.0
+flat_attack_cooldown = 0.1

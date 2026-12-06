@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/trinkets/wooden_totem.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+item_id = "wooden_totem"
+display_name = "Wooden Totem"
+description = "+15 HP, +2 SDEF."
+icon = ExtResource("2")
+kind = 0
+slot = 2
+restriction = 0
+flat_max_hp = 15
+flat_special_defence = 2

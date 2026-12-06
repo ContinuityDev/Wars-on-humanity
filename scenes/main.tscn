@@ -145,8 +145,8 @@ theme_override_colors/font_color = Color(0.82, 0.86, 0.9, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
 theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 11
-text = "1-4 anims  F flip  A basic(+hitback)  Q special  R reset
-Tab/click select  F1-F10 equip  U unequip"
+text = "1-4 anims  F flip  A/Q fight  R reset  Tab/click unit
+Z/X item category  [ ] page  E equip/use  U unequip"
 
 [node name="StatusLabel" type="Label" parent="UI"]
 offset_left = 16.0
@@ -162,46 +162,65 @@ text = "Status"
 [node name="EquipPanel" type="Control" parent="UI"]
 offset_left = 16.0
 offset_top = 96.0
-offset_right = 440.0
-offset_bottom = 360.0
+offset_right = 450.0
+offset_bottom = 430.0
 
 [node name="Bg" type="ColorRect" parent="UI/EquipPanel"]
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0.08, 0.1, 0.13, 0.9)
+color = Color(0.08, 0.1, 0.13, 0.92)
 
 [node name="Title" type="Label" parent="UI/EquipPanel"]
-offset_left = 10.0
-offset_top = 6.0
-offset_right = 410.0
-offset_bottom = 26.0
+offset_left = 8.0
+offset_top = 4.0
+offset_right = 420.0
+offset_bottom = 24.0
 theme_override_colors/font_color = Color(0.95, 0.9, 0.7, 1)
-theme_override_font_sizes/font_size = 14
-text = "Equip"
+theme_override_font_sizes/font_size = 13
+text = "Bag"
 
 [node name="Slots" type="Label" parent="UI/EquipPanel"]
-offset_left = 10.0
-offset_top = 28.0
-offset_right = 410.0
-offset_bottom = 120.0
+offset_left = 8.0
+offset_top = 24.0
+offset_right = 420.0
+offset_bottom = 100.0
 theme_override_colors/font_color = Color(0.85, 0.88, 0.92, 1)
 theme_override_font_sizes/font_size = 11
 text = "Slots"
 
-[node name="Bag" type="Label" parent="UI/EquipPanel"]
-offset_left = 10.0
-offset_top = 120.0
+[node name="BagGrid" type="GridContainer" parent="UI/EquipPanel"]
+offset_left = 8.0
+offset_top = 104.0
 offset_right = 420.0
-offset_bottom = 320.0
-theme_override_colors/font_color = Color(0.78, 0.84, 0.9, 1)
+offset_bottom = 290.0
+columns = 4
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="PageLabel" type="Label" parent="UI/EquipPanel"]
+offset_left = 8.0
+offset_top = 292.0
+offset_right = 420.0
+offset_bottom = 310.0
+theme_override_colors/font_color = Color(0.75, 0.8, 0.85, 1)
+theme_override_font_sizes/font_size = 10
+text = "Page"
+
+[node name="Detail" type="Label" parent="UI/EquipPanel"]
+offset_left = 8.0
+offset_top = 312.0
+offset_right = 420.0
+offset_bottom = 360.0
+theme_override_colors/font_color = Color(0.82, 0.86, 0.9, 1)
 theme_override_font_sizes/font_size = 11
-text = "Bag"
+autowrap_mode = 3
+text = "Detail"
 
 [node name="Hint" type="Label" parent="UI/EquipPanel"]
-offset_left = 10.0
-offset_top = 320.0
+offset_left = 8.0
+offset_top = 360.0
 offset_right = 420.0
-offset_bottom = 350.0
+offset_bottom = 390.0
 theme_override_colors/font_color = Color(0.65, 0.75, 0.7, 1)
 theme_override_font_sizes/font_size = 10
 text = "Hint"

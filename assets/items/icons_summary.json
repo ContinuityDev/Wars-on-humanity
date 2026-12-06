@@ -1,0 +1,440 @@
+{
+  "equipment": [
+    {
+      "id": "sword",
+      "path": "assets/items/equipment/sword.png",
+      "notes": "",
+      "content": [
+        78,
+        84
+      ]
+    },
+    {
+      "id": "bow",
+      "path": "assets/items/equipment/bow.png",
+      "notes": "",
+      "content": [
+        73,
+        84
+      ]
+    },
+    {
+      "id": "spear",
+      "path": "assets/items/equipment/spear.png",
+      "notes": "",
+      "content": [
+        74,
+        84
+      ]
+    },
+    {
+      "id": "warhammer",
+      "path": "assets/items/equipment/warhammer.png",
+      "notes": "",
+      "content": [
+        75,
+        84
+      ]
+    },
+    {
+      "id": "bronze_helmet",
+      "path": "assets/items/equipment/bronze_helmet.png",
+      "notes": "",
+      "content": [
+        74,
+        84
+      ]
+    },
+    {
+      "id": "steel_chestplate",
+      "path": "assets/items/equipment/steel_chestplate.png",
+      "notes": "",
+      "content": [
+        82,
+        84
+      ]
+    },
+    {
+      "id": "round_wooden_shield",
+      "path": "assets/items/equipment/round_wooden_shield.png",
+      "notes": "",
+      "content": [
+        79,
+        84
+      ]
+    },
+    {
+      "id": "leather_boots",
+      "path": "assets/items/equipment/leather_boots.png",
+      "notes": "",
+      "content": [
+        79,
+        84
+      ]
+    },
+    {
+      "id": "curved_dagger",
+      "path": "assets/items/equipment/curved_dagger.png",
+      "notes": "",
+      "content": [
+        71,
+        84
+      ]
+    },
+    {
+      "id": "crossbow",
+      "path": "assets/items/equipment/crossbow.png",
+      "notes": "",
+      "content": [
+        84,
+        60
+      ]
+    },
+    {
+      "id": "battle_axe",
+      "path": "assets/items/equipment/battle_axe.png",
+      "notes": "",
+      "content": [
+        80,
+        84
+      ]
+    },
+    {
+      "id": "steel_gauntlet",
+      "path": "assets/items/equipment/steel_gauntlet.png",
+      "notes": "",
+      "content": [
+        77,
+        84
+      ]
+    },
+    {
+      "id": "red_hood",
+      "path": "assets/items/equipment/red_hood.png",
+      "notes": "",
+      "content": [
+        76,
+        84
+      ]
+    },
+    {
+      "id": "green_cloak",
+      "path": "assets/items/equipment/green_cloak.png",
+      "notes": "",
+      "content": [
+        74,
+        84
+      ]
+    },
+    {
+      "id": "chainmail_coif",
+      "path": "assets/items/equipment/chainmail_coif.png",
+      "notes": "",
+      "content": [
+        78,
+        84
+      ]
+    },
+    {
+      "id": "leather_belt",
+      "path": "assets/items/equipment/leather_belt.png",
+      "notes": "",
+      "content": [
+        84,
+        54
+      ]
+    }
+  ],
+  "trinkets": [
+    {
+      "id": "crystal_staff",
+      "path": "assets/items/trinkets/crystal_staff.png",
+      "notes": "",
+      "content": [
+        74,
+        84
+      ]
+    },
+    {
+      "id": "red_crystal_pendant",
+      "path": "assets/items/trinkets/red_crystal_pendant.png",
+      "notes": "",
+      "content": [
+        62,
+        84
+      ]
+    },
+    {
+      "id": "sun_amulet",
+      "path": "assets/items/trinkets/sun_amulet.png",
+      "notes": "",
+      "content": [
+        66,
+        84
+      ]
+    },
+    {
+      "id": "crystal_cluster",
+      "path": "assets/items/trinkets/crystal_cluster.png",
+      "notes": "",
+      "content": [
+        66,
+        84
+      ]
+    },
+    {
+      "id": "rune_stone",
+      "path": "assets/items/trinkets/rune_stone.png",
+      "notes": "",
+      "content": [
+        76,
+        84
+      ]
+    },
+    {
+      "id": "leather_tome",
+      "path": "assets/items/trinkets/leather_tome.png",
+      "notes": "",
+      "content": [
+        84,
+        82
+      ]
+    },
+    {
+      "id": "skull_charm",
+      "path": "assets/items/trinkets/skull_charm.png",
+      "notes": "",
+      "content": [
+        60,
+        84
+      ]
+    },
+    {
+      "id": "green_gem_ring",
+      "path": "assets/items/trinkets/green_gem_ring.png",
+      "notes": "",
+      "content": [
+        84,
+        79
+      ]
+    },
+    {
+      "id": "hourglass",
+      "path": "assets/items/trinkets/hourglass.png",
+      "notes": "",
+      "content": [
+        55,
+        84
+      ]
+    },
+    {
+      "id": "lantern",
+      "path": "assets/items/trinkets/lantern.png",
+      "notes": "",
+      "content": [
+        57,
+        84
+      ]
+    },
+    {
+      "id": "feather_charm",
+      "path": "assets/items/trinkets/feather_charm.png",
+      "notes": "",
+      "content": [
+        66,
+        84
+      ]
+    },
+    {
+      "id": "bone_flute",
+      "path": "assets/items/trinkets/bone_flute.png",
+      "notes": "",
+      "content": [
+        84,
+        69
+      ]
+    },
+    {
+      "id": "dark_orb",
+      "path": "assets/items/trinkets/dark_orb.png",
+      "notes": "",
+      "content": [
+        75,
+        84
+      ]
+    },
+    {
+      "id": "crown",
+      "path": "assets/items/trinkets/crown.png",
+      "notes": "",
+      "content": [
+        84,
+        59
+      ]
+    },
+    {
+      "id": "wooden_totem",
+      "path": "assets/items/trinkets/wooden_totem.png",
+      "notes": "",
+      "content": [
+        59,
+        84
+      ]
+    },
+    {
+      "id": "purple_gem_amulet",
+      "path": "assets/items/trinkets/purple_gem_amulet.png",
+      "notes": "",
+      "content": [
+        63,
+        84
+      ]
+    }
+  ],
+  "consumables_materials": [
+    {
+      "id": "red_potion",
+      "path": "assets/items/consumables_materials/red_potion.png",
+      "notes": "",
+      "content": [
+        64,
+        84
+      ]
+    },
+    {
+      "id": "blue_potion",
+      "path": "assets/items/consumables_materials/blue_potion.png",
+      "notes": "",
+      "content": [
+        63,
+        84
+      ]
+    },
+    {
+      "id": "green_potion",
+      "path": "assets/items/consumables_materials/green_potion.png",
+      "notes": "",
+      "content": [
+        63,
+        84
+      ]
+    },
+    {
+      "id": "amber_elixir",
+      "path": "assets/items/consumables_materials/amber_elixir.png",
+      "notes": "",
+      "content": [
+        55,
+        84
+      ]
+    },
+    {
+      "id": "bandage",
+      "path": "assets/items/consumables_materials/bandage.png",
+      "notes": "",
+      "content": [
+        84,
+        75
+      ]
+    },
+    {
+      "id": "herb_bundle",
+      "path": "assets/items/consumables_materials/herb_bundle.png",
+      "notes": "",
+      "content": [
+        76,
+        84
+      ]
+    },
+    {
+      "id": "coin_pouch",
+      "path": "assets/items/consumables_materials/coin_pouch.png",
+      "notes": "",
+      "content": [
+        82,
+        84
+      ]
+    },
+    {
+      "id": "coins",
+      "path": "assets/items/consumables_materials/coins.png",
+      "notes": "",
+      "content": [
+        84,
+        72
+      ]
+    },
+    {
+      "id": "iron_ingot",
+      "path": "assets/items/consumables_materials/iron_ingot.png",
+      "notes": "",
+      "content": [
+        84,
+        64
+      ]
+    },
+    {
+      "id": "gold_ingot",
+      "path": "assets/items/consumables_materials/gold_ingot.png",
+      "notes": "",
+      "content": [
+        84,
+        63
+      ]
+    },
+    {
+      "id": "blue_ore",
+      "path": "assets/items/consumables_materials/blue_ore.png",
+      "notes": "",
+      "content": [
+        84,
+        77
+      ]
+    },
+    {
+      "id": "purple_ore",
+      "path": "assets/items/consumables_materials/purple_ore.png",
+      "notes": "",
+      "content": [
+        84,
+        76
+      ]
+    },
+    {
+      "id": "logs",
+      "path": "assets/items/consumables_materials/logs.png",
+      "notes": "",
+      "content": [
+        84,
+        67
+      ]
+    },
+    {
+      "id": "sealed_scroll",
+      "path": "assets/items/consumables_materials/sealed_scroll.png",
+      "notes": "",
+      "content": [
+        84,
+        62
+      ]
+    },
+    {
+      "id": "wooden_crate",
+      "path": "assets/items/consumables_materials/wooden_crate.png",
+      "notes": "",
+      "content": [
+        82,
+        84
+      ]
+    },
+    {
+      "id": "leather_satchel",
+      "path": "assets/items/consumables_materials/leather_satchel.png",
+      "notes": "",
+      "content": [
+        84,
+        68
+      ]
+    }
+  ]
+}

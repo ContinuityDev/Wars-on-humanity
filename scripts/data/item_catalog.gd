@@ -19,8 +19,18 @@ static func load_all() -> Array[ItemData]:
 		file_name = dir.get_next()
 	dir.list_dir_end()
 	items.sort_custom(func(a: ItemData, b: ItemData) -> bool:
-		if a.slot == b.slot:
-			return a.display_name < b.display_name
-		return int(a.slot) < int(b.slot)
+		if a.kind != b.kind:
+			return int(a.kind) < int(b.kind)
+		if a.slot != b.slot:
+			return int(a.slot) < int(b.slot)
+		return a.display_name < b.display_name
 	)
 	return items
+
+
+static func filter_kind(items: Array[ItemData], kind: ItemData.Kind) -> Array[ItemData]:
+	var out: Array[ItemData] = []
+	for it in items:
+		if it.kind == kind:
+			out.append(it)
+	return out

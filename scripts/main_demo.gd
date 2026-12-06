@@ -1,25 +1,35 @@
 extends Node2D
-## Demo: anims, stats/equip panel, dummy combat using effective stats.
+## Demo: 16 units, icon item browser, equip/consumables, dummy combat.
 
 @onready var characters_root: Node2D = $Characters
 @onready var status_label: Label = $UI/StatusLabel
 @onready var combat_log: Label = $UI/CombatLog
 @onready var equip_title: Label = $UI/EquipPanel/Title
 @onready var equip_slots: Label = $UI/EquipPanel/Slots
-@onready var equip_bag: Label = $UI/EquipPanel/Bag
+@onready var equip_detail: Label = $UI/EquipPanel/Detail
 @onready var equip_hint: Label = $UI/EquipPanel/Hint
+@onready var bag_grid: GridContainer = $UI/EquipPanel/BagGrid
+@onready var page_label: Label = $UI/EquipPanel/PageLabel
 @onready var dummy: Combatant = $TargetDummy
+
+const PAGE_SIZE := 8
 
 var _facing_right: bool = true
 var _current_anim: String = "idle"
 var _log_lines: PackedStringArray = PackedStringArray()
 var _units: Array[Node] = []
 var _selected_index: int = 0
-var _items: Array[ItemData] = []
+var _all_items: Array[ItemData] = []
+var _filtered: Array[ItemData] = []
+var _category: int = 0  # 0 equip, 1 consumable, 2 material
+var _page: int = 0
+var _cursor: int = 0  # index within current page
+var _icon_buttons: Array[Button] = []
 
 
 func _ready() -> void:
-	_items = ItemCatalog.load_all()
+	_all_items = ItemCatalog.load_all()
+	_build_bag_buttons()
 	for child in characters_root.get_children():
 		_units.append(child)
 		if child.has_signal("equipment_changed"):
@@ -30,10 +40,32 @@ func _ready() -> void:
 			)
 	if not _units.is_empty():
 		_select_index(0)
+	_set_category(0)
 	_play_all("idle")
 	_update_status()
+	_push_log("Tab unit | Z/X category | [/] page | E equip/use | U unequip | A/Q fight")
+
+
+func _build_bag_buttons() -> void:
+	for c in bag_grid.get_children():
+		c.queue_free()
+	_icon_buttons.clear()
+	for i in PAGE_SIZE:
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(84, 84)
+		btn.clip_text = true
+		btn.expand_icon = true
+		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		btn.pressed.connect(_on_bag_pressed.bind(i))
+		bag_grid.add_child(btn)
+		_icon_buttons.append(btn)
+
+
+func _on_bag_pressed(page_index: int) -> void:
+	_cursor = page_index
+	_activate_cursor()
 	_refresh_equip_panel()
-	_push_log("Tab select | F1-F10 toggle item | U unequip | A/Q fight | R reset")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -63,9 +95,42 @@ func _unhandled_input(event: InputEvent) -> void:
 		_unequip_selected()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var key := (event as InputEventKey).physical_keycode
-		# F1..F10 => item indices 0..9 (keeps 1-4 free for anims)
-		if key >= KEY_F1 and key <= KEY_F10:
-			_toggle_item(key - KEY_F1)
+		match key:
+			KEY_Z:
+				_set_category((_category + 2) % 3)
+			KEY_X:
+				_set_category((_category + 1) % 3)
+			KEY_BRACKETLEFT:
+				_page = maxi(0, _page - 1)
+				_cursor = 0
+				_refresh_equip_panel()
+			KEY_BRACKETRIGHT:
+				var max_page := maxi(0, int(ceil(float(_filtered.size()) / float(PAGE_SIZE))) - 1)
+				_page = mini(max_page, _page + 1)
+				_cursor = 0
+				_refresh_equip_panel()
+			KEY_E:
+				_activate_cursor()
+			KEY_LEFT:
+				_cursor = maxi(0, _cursor - 1)
+				_refresh_equip_panel()
+			KEY_RIGHT:
+				_cursor = mini(PAGE_SIZE - 1, _cursor + 1)
+				_refresh_equip_panel()
+
+
+func _set_category(cat: int) -> void:
+	_category = cat
+	_page = 0
+	_cursor = 0
+	match cat:
+		0:
+			_filtered = ItemCatalog.filter_kind(_all_items, ItemData.Kind.EQUIPMENT)
+		1:
+			_filtered = ItemCatalog.filter_kind(_all_items, ItemData.Kind.CONSUMABLE)
+		_:
+			_filtered = ItemCatalog.filter_kind(_all_items, ItemData.Kind.MATERIAL)
+	_refresh_equip_panel()
 
 
 func _play_all(anim_name: String) -> void:
@@ -88,16 +153,11 @@ func _all_basic_attack() -> void:
 			var result: Dictionary = child.try_basic_attack(dummy)
 			if result.get("ok", false):
 				total += int(result.get("damage", 0))
-				_push_log("%s basic: %d%s" % [
-					child.display_name,
-					result.damage,
-					(" (%s)" % result.notes) if result.get("notes", "") != "basic hit" else "",
-				])
+				_push_log("%s basic: %d" % [child.display_name, result.damage])
 			else:
 				_push_log("%s basic: %s" % [child.display_name, result.get("notes", "blocked")])
-	# Dummy retaliates so thorns passives can fire.
 	_dummy_retaliate()
-	_push_log("Dummy HP %d/%d (wave total %d)" % [dummy.hp, dummy.max_hp, total])
+	_push_log("Dummy HP %d/%d (wave %d)" % [dummy.hp, dummy.max_hp, total])
 	_update_status()
 	_refresh_equip_panel()
 
@@ -113,7 +173,6 @@ func _dummy_retaliate() -> void:
 			continue
 		var smack := DamageFormula.physical_damage(12, unit.get_defence())
 		unit.take_damage(smack, false, dummy)
-		_push_log("Dummy hits %s for %d" % [unit.display_name, smack])
 
 
 func _all_special() -> void:
@@ -128,12 +187,10 @@ func _all_special() -> void:
 			var result: Dictionary = child.try_special(dummy)
 			if result.get("ok", false):
 				total += int(result.get("damage", 0))
-				_push_log("%s special: %d dmg — %s" % [
-					child.display_name, result.damage, result.get("notes", "")
-				])
+				_push_log("%s special: %d — %s" % [child.display_name, result.damage, result.get("notes", "")])
 			else:
 				_push_log("%s special: %s" % [child.display_name, result.get("notes", "blocked")])
-	_push_log("Dummy HP %d/%d (specials total %d)" % [dummy.hp, dummy.max_hp, total])
+	_push_log("Dummy HP %d/%d (specials %d)" % [dummy.hp, dummy.max_hp, total])
 	_update_status()
 	_refresh_equip_panel()
 
@@ -175,22 +232,37 @@ func _selected_unit() -> Node:
 	return _units[_selected_index]
 
 
-func _toggle_item(index: int) -> void:
-	if index < 0 or index >= _items.size():
-		return
+func _current_item() -> ItemData:
+	var start := _page * PAGE_SIZE
+	var idx := start + _cursor
+	if idx < 0 or idx >= _filtered.size():
+		return null
+	return _filtered[idx]
+
+
+func _activate_cursor() -> void:
+	var item := _current_item()
 	var unit := _selected_unit()
-	if unit == null or not unit.has_method("equip_item"):
+	if item == null or unit == null:
 		return
-	var item: ItemData = _items[index]
-	if unit.equipment.is_equipped(item):
-		unit.unequip_slot(item.slot_key())
-		_push_log("Unequipped %s from %s" % [item.display_name, unit.display_name])
-	else:
-		var err: String = unit.equip_item(item)
-		if err != "":
-			_push_log("Cannot equip %s: %s" % [item.display_name, err])
+	if item.is_equippable():
+		if unit.equipment.is_equipped(item):
+			unit.unequip_slot(item.slot_key())
+			_push_log("Unequipped %s" % item.display_name)
 		else:
-			_push_log("Equipped %s on %s" % [item.display_name, unit.display_name])
+			var err: String = unit.equip_item(item)
+			if err != "":
+				_push_log("Cannot equip %s: %s" % [item.display_name, err])
+			else:
+				_push_log("Equipped %s" % item.display_name)
+	elif item.is_consumable():
+		var err2: String = unit.use_consumable(item)
+		if err2 != "":
+			_push_log("Cannot use %s: %s" % [item.display_name, err2])
+		else:
+			_push_log("Used %s on %s" % [item.display_name, unit.display_name])
+	else:
+		_push_log("%s is a material (value %d) — crafting later" % [item.display_name, item.material_value])
 	_refresh_equip_panel()
 
 
@@ -207,11 +279,12 @@ func _refresh_equip_panel() -> void:
 	if unit == null:
 		return
 	var eff: EffectiveStats = unit.get_effective() if unit.has_method("get_effective") else null
-	equip_title.text = "Equip — %s" % unit.display_name
+	var cat_names := ["Equipment", "Consumables", "Materials"]
+	equip_title.text = "Bag — %s — %s" % [unit.display_name, cat_names[_category]]
 	var weapon = unit.equipment.get_item("weapon")
 	var armour = unit.equipment.get_item("armour")
 	var accessory = unit.equipment.get_item("accessory")
-	equip_slots.text = "Weapon: %s\nArmour: %s\nAccessory: %s\nEffective: ATK %d DEF %d SDEF %d SPD %.0f Cost %d" % [
+	equip_slots.text = "Wep: %s\nArm: %s\nAcc: %s\nEff ATK %d DEF %d SDEF %d SPD %.0f Cost %d" % [
 		weapon.display_name if weapon else "—",
 		armour.display_name if armour else "—",
 		accessory.display_name if accessory else "—",
@@ -221,18 +294,40 @@ func _refresh_equip_panel() -> void:
 		eff.speed if eff else 0.0,
 		eff.cost if eff else 0,
 	]
-	var lines: PackedStringArray = PackedStringArray()
-	for i in _items.size():
-		var it: ItemData = _items[i]
-		var key := "F%d" % (i + 1)
-		var mark := "[E]" if unit.equipment.is_equipped(it) else "[ ]"
-		var ok := it.can_equip_on(unit.stats)
-		var restrict := "" if ok else " (restricted)"
-		var slot_names: PackedStringArray = ["Wep", "Arm", "Acc"]
-		var slot_name: String = slot_names[int(it.slot)]
-		lines.append("%s %s %s %s%s" % [key, mark, slot_name, it.display_name, restrict])
-	equip_bag.text = "\n".join(lines)
-	equip_hint.text = "Tab cycle · F1-F10 toggle · U unequip all · click unit"
+
+	var start := _page * PAGE_SIZE
+	var max_page := maxi(0, int(ceil(float(_filtered.size()) / float(PAGE_SIZE))) - 1)
+	_page = clampi(_page, 0, max_page)
+	page_label.text = "Page %d/%d  (Z/X cat  [ ] page  arrows  E use)" % [_page + 1, max_page + 1]
+
+	for i in PAGE_SIZE:
+		var btn: Button = _icon_buttons[i]
+		var idx := start + i
+		if idx >= _filtered.size():
+			btn.icon = null
+			btn.text = ""
+			btn.disabled = true
+			btn.modulate = Color(1, 1, 1, 0.35)
+			continue
+		var it: ItemData = _filtered[idx]
+		btn.disabled = false
+		btn.icon = it.icon
+		var mark := ""
+		if it.is_equippable() and unit.equipment.is_equipped(it):
+			mark = "*"
+		elif it.is_equippable() and not it.can_equip_on(unit.stats):
+			mark = "!"
+		btn.text = mark
+		btn.modulate = Color(1.2, 1.15, 0.85) if i == _cursor else Color.WHITE
+
+	var cur := _current_item()
+	if cur:
+		var kind_names: PackedStringArray = ["Equip", "Consumable", "Material"]
+		var kind_s: String = kind_names[int(cur.kind)]
+		equip_detail.text = "%s [%s]\n%s" % [cur.display_name, kind_s, cur.description]
+	else:
+		equip_detail.text = ""
+	equip_hint.text = "Click icon or E to equip/use · ! = restricted · * = equipped"
 
 
 func _update_status() -> void:

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/equipment/curved_dagger.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+item_id = "curved_dagger"
+display_name = "Curved Dagger"
+description = "Assassin blade. +3 ATK, +18 Speed, -8% atk CD."
+icon = ExtResource("2")
+kind = 0
+slot = 0
+restriction = 1
+flat_attack = 3
+flat_speed = 18.0
+pct_attack_cooldown = 0.08

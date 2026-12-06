@@ -1,86 +1,98 @@
 # Pixel Character Sprites (Godot 4)
 
-**Godot 4.7** **2D / GDScript** roster of **16** AI pixel-art units with cleaned sheets, data-driven stats (Speed, Cost, specials), and an item/equip system for a future Miragine War–style lane battler. Demo shows all units; no full game loop yet.
+**Godot 4.7** **2D / GDScript** — 16 pixel units + **48 item icons** (equipment, trinkets, consumables, materials), data-driven stats/equip, demo with live icon bag. No full game loop yet.
 
 ## Open & run
 
 1. Install [Godot 4.7.x](https://godotengine.org/download).
-2. Open `project.godot` → **F5** (`scenes/main.tscn`).
+2. Open `project.godot` → **F5**.
 
 ### Demo controls
 
 | Key | Action |
 |-----|--------|
-| `1`–`4` | Idle / Run / Attack anim / Death |
-| `F` | Flip facing |
-| `A` | All units basic-attack dummy (dummy hits back) |
-| `Q` | All units fire specials |
-| `R` | Reset combat |
+| `1`–`4` / `F` | Anims / flip |
+| `A` / `Q` / `R` | Basic attack / special / reset |
 | `Tab` / click | Select unit |
-| `F1`–`F10` | Toggle bag item on selected unit |
-| `U` | Unequip all on selected |
+| `Z` / `X` | Item category (Equipment / Consumables / Materials) |
+| `[` / `]` | Bag page |
+| Arrows / click | Move bag cursor / pick icon |
+| `E` | Equip / unequip / use consumable |
+| `U` | Unequip all |
 
-## Unit roster
+## Items (48)
 
-**Speed** = lane move (px/s). **Attack CD** is separate. **Cost** = deploy price.
+Icons: `assets/items/<sheet>/<id>.png` · Sources: `assets/source/items/` · Resources: `data/items/*.tres`
 
-| Unit | HP | ATK | DEF | SDEF | Range | Speed | AtkCD | Cost | Special |
-|------|----|-----|-----|------|-------|-------|-------|------|---------|
-| Dwarf Axe | 180 | 22 | 18 | 10 | 70 melee | 85 | 1.05 | 120 | Cleave (phys + stun) |
-| Skeleton Scythe | 90 | 20 | 6 | 8 | 110 melee | 150 | 0.70 | 65 | Soul Siphon (special + heal) |
-| Crossbow Archer | 75 | 18 | 5 | 7 | 320 ranged | 110 | 1.15 | 80 | Piercing Bolt |
-| Swordswoman | 120 | 18 | 12 | 12 | 80 melee | 125 | 0.85 | 90 | Parry Riposte |
-| Dagger Rogue | 70 | 26 | 4 | 5 | 75 melee | 165 | 0.55 | 60 | Backstab (huge phys; + vs stun) |
-| Stone Golem | 240 | 16 | 28 | 4 | 65 melee | 55 | 1.40 | 150 | Stone Slam (stun) |
-| Hammer Soldier | 150 | 24 | 16 | 8 | 75 melee | 75 | 1.20 | 110 | Armor Break (DEF shred) |
-| Feathered Shaman | 85 | 10 | 6 | 14 | 260 ranged | 100 | 1.10 | 95 | Spirit Blessing (heal/buff allies) |
-| Bow Archer | 70 | 17 | 4 | 6 | 360 ranged | 115 | 1.00 | 75 | Aimed Shot |
-| Goblin Wolf Rider | 85 | 16 | 5 | 5 | 85 melee | 175 | 0.65 | 55 | Wolf Pounce *(mounted)* |
-| Hand Cannoneer | 95 | 28 | 8 | 6 | 300 ranged | 70 | 1.60 | 115 | Cannon Blast (splash) |
-| Crystal Wizard | 80 | 8 | 4 | 12 | 280 ranged | 95 | 1.20 | 100 | Crystal Barrage (high pierce) |
-| Spearman | 110 | 17 | 11 | 9 | 120 melee | 115 | 0.90 | 85 | Skewer (+ vs mounted) |
-| Cleric | 100 | 12 | 8 | 16 | 90 melee | 100 | 1.00 | 90 | Holy Mend (heal + smite) |
-| Cleaver Brute | 200 | 26 | 14 | 7 | 80 melee | 70 | 1.25 | 130 | Rampage (+ATK buff) |
-| Horse Lancer | 110 | 20 | 9 | 7 | 100 melee | 160 | 0.95 | 105 | Lance Charge *(mounted)* |
+**Kinds:** Equipment (weapon/armour/accessory) · Consumable · Material  
+**Restrictions:** melee-only, ranged-only, caster-only (`caster` tag on wizard/shaman/cleric)
 
-### Speed & cost
+### Equipment (weapons & armour)
 
-- **Speed** replaces move speed as the Miragine lane-walk stat; attack cooldown stays independent.
-- **Cost** from `UnitStats.suggest_cost()` then role-tuned (tank/ranged premium, glass discount). See code comments.
+| Item | Slot | Effect |
+|------|------|--------|
+| Sword | Weapon | +5 ATK (melee) |
+| Longbow | Weapon | +4 ATK, +50 range (ranged) |
+| Spear | Weapon | +4 ATK, +25 range (melee; mounted OK) |
+| Warhammer | Weapon | +7 ATK, −8 SPD (melee) |
+| Curved Dagger | Weapon | +3 ATK, +18 SPD, −8% atk CD (melee) |
+| Crossbow | Weapon | +5 ATK, +30 range, +0.1 atk CD (ranged) |
+| Battle Axe | Weapon | +6 ATK, +10 HP (melee) |
+| Crystal Staff | Weapon | +3 ATK, +5 SDEF, +20 range (**caster**) |
+| Bronze Helmet | Armour | +20 HP, +3 DEF |
+| Steel Chestplate | Armour | +40 HP, +6 DEF, −12 SPD |
+| Wooden Shield | Armour | +5 DEF, +15 HP |
+| Leather Boots | Armour | +28 SPD, +2 DEF |
+| Steel Gauntlet | Armour | +3 ATK, +3 DEF |
+| Red Hood | Armour | +12 SPD, +10 HP, +2 SDEF |
+| Green Cloak | Armour | +4 SDEF, +2 DEF, +10% HP |
+| Chainmail Coif | Armour | +25 HP, +4 DEF |
+| Leather Belt | Armour | +8 SPD, +8 HP, +1 ATK |
 
-### Damage
+### Trinkets (accessory)
 
-```
-physical = max(1, round((ATK − DEF×0.5×(1−pierce)) × mult))
-special  = max(1, round((power − SDEF×0.5×(1−pierce)) × mult))
-```
+| Item | Effect |
+|------|--------|
+| Red Crystal Pendant | +3 ATK, +2 SDEF |
+| Sun Amulet | +4 SDEF, +10 HP |
+| Crystal Cluster | +3 SDEF, +15 range |
+| Rune Stone | +2 ATK, +2 SDEF, −5% special CD |
+| Leather Tome | +3 SDEF, −10% special CD (**caster**) |
+| Skull Charm | +1 ATK, **lifesteal 18%** |
+| Green-Gem Ring | +12 SPD, +2 DEF |
+| Hourglass | **−18% special CD** |
+| Lantern | +20 range, +1 SDEF |
+| Feather Charm | +22 SPD, −6% atk CD |
+| Bone Flute | +6 SPD, **first-hit +30%** |
+| Dark Orb | +2 DEF, **thorns 25%** |
+| Crown | +2 DEF, **−12% cost** |
+| Wooden Totem | +15 HP, +2 SDEF |
+| Purple-Gem Amulet | +5 SDEF, +5% HP |
 
-Combat uses **`EffectiveStats`** (base + items).
+### Consumables
 
-## Items
+| Item | Effect |
+|------|--------|
+| Red Potion | Heal 50 |
+| Blue Potion | Ready special instantly |
+| Green Potion | Cure + heal 20 |
+| Amber Elixir | +8 ATK / 10s |
+| Bandage | Heal 35 |
+| Herb Bundle | Regen heal 30 |
+| Coin Pouch | +4 DEF / 6s |
+| Coins | Heal 5 |
 
-`data/items/*.tres` — slots **weapon / armour / accessory**. Passives: thorns, lifesteal_basic, first_hit_bonus. Restrictions: melee-only / ranged-only.
+### Materials (stackable, shop/craft later)
 
-## Add a unit
+Iron Ingot (12) · Gold Ingot (40) · Blue Ore (18) · Purple Ore (28) · Logs (6) · Sealed Scroll (15) · Wooden Crate (10) · Leather Satchel (14)
 
-1. Drop `assets/source/<name>.png` (4×4 sheet) → `python3 tools/preprocess_sprites.py --only <name>` → `python3 tools/generate_godot_resources.py`
-2. Author `data/units/<name>.tres` (Speed, Cost, special `ability_id`).
-3. Scene is generated; instance it in the demo if needed.
-4. New specials: add a branch in `AbilityRunner`. Tags like `mounted` go on `UnitStats.tags`.
+### Add an item
 
-## Folder layout
+Create `ItemData` in the inspector → save `data/items/<id>.tres` with icon under `assets/items/...`. Equip passives: `thorns`, `lifesteal_basic`, `first_hit_bonus`. Consumable effects: `heal`, `restore_special`, `buff_attack`, `buff_defence`, `regen`, `cure`.
 
-```
-assets/source/              Original sheets
-assets/characters/<name>/   Processed sheet, frames, contact_sheet, SpriteFrames
-data/units/                 UnitStats .tres (16)
-data/items/                 ItemData .tres
-scenes/characters/          One scene per unit
-scenes/main.tscn            16-unit demo + equip panel + dummy
-scripts/combat/             Damage, EffectiveStats, Equipment, AbilityRunner
-tools/preprocess_sprites.py
-artifacts/                  Contact sheets + demo_screenshot.png
-```
+## Units
+
+16 units in `data/units/` — see prior roster / inspector. Tags: `mounted`, `caster`.
 
 ## Headless
 
@@ -89,3 +101,5 @@ godot --path . --headless --import --quit-after 3
 godot --path . --headless --quit-after 2
 godot --path . --script res://scripts/capture_demo.gd
 ```
+
+Artifacts: `artifacts/item_icons_contact_sheet.png`, `artifacts/demo_screenshot.png`.

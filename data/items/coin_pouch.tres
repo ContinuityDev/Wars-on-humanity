@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/consumables_materials/coin_pouch.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+item_id = "coin_pouch"
+display_name = "Coin Pouch"
+description = "Consumable gold pouch (demo: small DEF buff)."
+icon = ExtResource("2")
+kind = 1
+slot = 3
+restriction = 0
+consumable_effect = "buff_defence"
+consumable_params = {
+"amount": 4,
+"duration": 6.0
+}

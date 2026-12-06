@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/consumables_materials/amber_elixir.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+item_id = "amber_elixir"
+display_name = "Amber Elixir"
+description = "+8 ATK for 10s."
+icon = ExtResource("2")
+kind = 1
+slot = 3
+restriction = 0
+consumable_effect = "buff_attack"
+consumable_params = {
+"amount": 8,
+"duration": 10.0
+}

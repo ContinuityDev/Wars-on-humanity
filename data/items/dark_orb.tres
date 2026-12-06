@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/trinkets/dark_orb.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+item_id = "dark_orb"
+display_name = "Dark Orb"
+description = "Thorns: reflect 25% physical taken."
+icon = ExtResource("2")
+kind = 0
+slot = 2
+restriction = 0
+flat_defence = 2
+passive_id = "thorns"
+passive_params = {
+"ratio": 0.25
+}

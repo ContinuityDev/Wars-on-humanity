@@ -103,6 +103,41 @@ func unequip_all() -> void:
 	equipment.unequip_all()
 
 
+func use_consumable(item: ItemData) -> String:
+	if item == null or not item.is_consumable():
+		return "not a consumable"
+	if is_dead:
+		return "dead"
+	var effect := item.consumable_effect
+	var params: Dictionary = item.consumable_params
+	match effect:
+		"heal":
+			var amt := int(params.get("amount", 40))
+			heal(amt)
+			_spawn_float("+%d HP" % amt, Color(0.45, 1.0, 0.55), self)
+		"restore_special":
+			special_cd_left = 0.0
+			_spawn_float("Special ready", Color(0.55, 0.85, 1.0), self)
+		"buff_attack":
+			apply_attack_bonus(int(params.get("amount", 6)), float(params.get("duration", 8.0)))
+			_spawn_float("+ATK buff", Color(1.0, 0.8, 0.4), self)
+		"buff_defence":
+			apply_defence_bonus(int(params.get("amount", 8)), float(params.get("duration", 8.0)))
+			_spawn_float("+DEF buff", Color(0.7, 0.85, 1.0), self)
+		"regen":
+			var amt := int(params.get("amount", 25))
+			heal(amt)
+			_spawn_float("Regen +%d" % amt, Color(0.5, 1.0, 0.65), self)
+		"cure":
+			# Demo has no poison state; treat as small heal.
+			heal(int(params.get("amount", 15)))
+			_spawn_float("Cured", Color(0.6, 1.0, 0.7), self)
+		_:
+			return "unknown consumable effect"
+	_refresh_hud()
+	return ""
+
+
 func can_basic_attack() -> bool:
 	return not is_dead and not is_stunned() and attack_cd_left <= 0.0 and stats != null
 
@@ -133,7 +168,7 @@ func try_special(target: Combatant) -> Dictionary:
 	play_anim("attack")
 	var result := AbilityRunner.execute(self, target, eff)
 	if result.ok:
-		special_cd_left = eff.special.cooldown
+		special_cd_left = eff.special.cooldown * eff.special_cooldown_mult
 		var color := Color(0.55, 0.85, 1.0) if result.is_special else Color(1.0, 0.55, 0.35)
 		_spawn_float("-%d" % result.damage, color, target)
 		if result.healed > 0:

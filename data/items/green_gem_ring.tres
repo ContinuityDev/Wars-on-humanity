@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/item_data.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/items/trinkets/green_gem_ring.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+item_id = "green_gem_ring"
+display_name = "Green-Gem Ring"
+description = "+12 Speed, +2 DEF."
+icon = ExtResource("2")
+kind = 0
+slot = 2
+restriction = 0
+flat_defence = 2
+flat_speed = 12.0
