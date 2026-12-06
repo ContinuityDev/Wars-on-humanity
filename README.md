@@ -67,7 +67,7 @@ python3 tools/slice_building_sheets.py /path/to/sheets
 | `barracks.png` | Barracks | **placeholder only** — no sheet yet |
 
 **Anchor:** origin = feet (bottom-center). In-game scale is `BuildingLevelStats.display_scale` (level 4 slightly larger).  
-**Facing:** set `native_facing` on `BuildingData` (`LEFT` or `RIGHT` as the PNG faces). Player buildings face RIGHT, enemy LEFT — `flip_h` when desired ≠ native (castle native RIGHT; tower/barricade/mine/barracks native LEFT).  
+**Facing:** set `native_facing` on `BuildingData` (`LEFT` or `RIGHT` as the PNG faces). Player buildings face RIGHT, enemy LEFT — `flip_h` when desired ≠ native (castle native LEFT; tower/barricade/mine/barracks native LEFT).  
 **To add art:** drop a new 2×2 sheet into `source/`, run the slicer, point `levels[i].texture_path` in the matching `.tres`.
 
 ### Default upgrade costs & stats

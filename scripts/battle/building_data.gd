@@ -17,7 +17,7 @@ enum Facing { LEFT = 0, RIGHT = 1 }
 ## Gold to place at level 1.
 @export var cost: int = 100
 @export var footprint: Vector2i = Vector2i(1, 1)
-## How the texture faces in the PNG. Castle faces RIGHT; tower/wall/mine/barracks face LEFT.
+## How the texture faces in the PNG. Castle/tower/wall/mine/barracks face LEFT.
 @export var native_facing: Facing = Facing.LEFT
 
 @export_group("Levels")
