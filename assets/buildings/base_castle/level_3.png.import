@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://0g2sf3bgpfwc"
-path="res://.godot/imported/base_player.png-d7897e97e3e7d86c340401b18e0d2f0a.ctex"
+uid="uid://b2c837keg1rjy"
+path="res://.godot/imported/level_3.png-366ac66e58e0c1497939e4335b662b05.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/buildings/base_player.png"
-dest_files=["res://.godot/imported/base_player.png-d7897e97e3e7d86c340401b18e0d2f0a.ctex"]
+source_file="res://assets/buildings/base_castle/level_3.png"
+dest_files=["res://.godot/imported/level_3.png-366ac66e58e0c1497939e4335b662b05.ctex"]
 
 [params]
 

@@ -8,6 +8,17 @@ const PATHS: PackedStringArray = [
 	"res://data/buildings/barracks.tres",
 ]
 
+const BASE_PATH := "res://data/buildings/base.tres"
+
+
+static func load_base() -> BuildingData:
+	if ResourceLoader.exists(BASE_PATH):
+		var res := load(BASE_PATH)
+		if res is BuildingData:
+			return res
+	return null
+
+
 
 static func load_all() -> Array[BuildingData]:
 	var out: Array[BuildingData] = []

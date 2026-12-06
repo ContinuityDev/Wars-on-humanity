@@ -1,0 +1,69 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/battle/building_data.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/battle/building_level_stats.gd" id="2"]
+
+[sub_resource type="Resource" id="L1"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/base_castle/level_1.png"
+max_hp = 1200
+upgrade_cost_from_prev = 0
+upgrade_time = 0.0
+attack = 0
+attack_range = 0.0
+attack_cooldown = 1.0
+income_per_sec = 0.0
+deploy_cooldown_mult = 1.0
+display_scale = 0.55
+
+[sub_resource type="Resource" id="L2"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/base_castle/level_2.png"
+max_hp = 1600
+upgrade_cost_from_prev = 120
+upgrade_time = 2.5
+attack = 0
+attack_range = 0.0
+attack_cooldown = 1.0
+income_per_sec = 3.0
+deploy_cooldown_mult = 1.0
+display_scale = 0.62
+
+[sub_resource type="Resource" id="L3"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/base_castle/level_3.png"
+max_hp = 2100
+upgrade_cost_from_prev = 220
+upgrade_time = 3.0
+attack = 0
+attack_range = 0.0
+attack_cooldown = 1.0
+income_per_sec = 6.0
+deploy_cooldown_mult = 1.0
+display_scale = 0.70
+
+[sub_resource type="Resource" id="L4"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/base_castle/level_4.png"
+max_hp = 2800
+upgrade_cost_from_prev = 360
+upgrade_time = 3.5
+attack = 0
+attack_range = 0.0
+attack_cooldown = 1.0
+income_per_sec = 10.0
+deploy_cooldown_mult = 1.0
+display_scale = 0.78
+
+[resource]
+script = ExtResource("1")
+building_id = "base"
+display_name = "Base"
+description = "Your keep. Upgrade Economy upgrades the base (HP + passive income + economy tier)."
+kind = 4
+cost = 0
+footprint = Vector2i(2, 2)
+levels = Array[ExtResource("2")]([SubResource("L1"), SubResource("L2"), SubResource("L3"), SubResource("L4")])
+place_near_base = false
+place_near_capture = false
+place_radius = 0.0

@@ -24,6 +24,11 @@ const BrainScript = preload("res://scripts/battle/lane_brain.gd")
 @onready var deploy_row: HBoxContainer = $UI/BottomPanel/VBox/UnitsRow
 @onready var build_row: HBoxContainer = $UI/BottomPanel/VBox/BuildingsRow
 @onready var help_panel: PanelContainer = $UI/HelpPanel
+@onready var building_info: PanelContainer = $UI/BuildingInfo
+@onready var building_info_title: Label = $UI/BuildingInfo/VBox/Title
+@onready var building_info_stats: Label = $UI/BuildingInfo/VBox/Stats
+@onready var building_info_progress: ProgressBar = $UI/BuildingInfo/VBox/UpgradeProgress
+@onready var building_upgrade_btn: Button = $UI/BuildingInfo/VBox/UpgradeButton
 @onready var minimap_panel: PanelContainer = $UI/Minimap
 @onready var minimap_draw: ColorRect = $UI/Minimap/MinimapDraw
 @onready var select_box: ColorRect = $UI/SelectBox
@@ -75,6 +80,10 @@ var _rally_marker: Node2D
 var _sim_mode: bool = false
 var _minimap_dots: Node2D
 var _bottom_tab: String = "units"
+var _base_data: BuildingData
+var _selected_building: BattleBuilding = null
+var _base_selected: bool = false
+var enemy_upgrade_cd: float = 12.0
 
 
 func _ready() -> void:
@@ -83,6 +92,7 @@ func _ready() -> void:
 	if _loadout.is_empty():
 		_loadout = UnitRoster.DEFAULT_LOADOUT.duplicate()
 	_buildings_data = BuildingCatalog.load_all()
+	_base_data = BuildingCatalog.load_base()
 	_sim_mode = OS.get_cmdline_user_args().has("--battle-sim")
 	_setup_world()
 	_setup_markers()
@@ -94,6 +104,7 @@ func _ready() -> void:
 	_update_rally_marker()
 	result_layer.visible = false
 	select_box.visible = false
+	building_info.visible = false
 	_refresh_hud()
 	if _sim_mode:
 		_run_sim()
@@ -115,14 +126,15 @@ func _setup_world() -> void:
 	player_base.name = "PlayerBase"
 	world.add_child(player_base)
 	player_base.position.x = balance.player_base_x
-	player_base.setup(true, balance.base_max_hp, balance.field_mid_y())
+	player_base.setup(true, balance.base_max_hp, balance.field_mid_y(), _base_data)
 	player_base.base_destroyed.connect(_on_player_base_destroyed)
+	player_base.level_changed.connect(_on_player_base_level)
 
 	enemy_base = BattleBase.new()
 	enemy_base.name = "EnemyBase"
 	world.add_child(enemy_base)
 	enemy_base.position.x = balance.enemy_base_x
-	enemy_base.setup(false, balance.base_max_hp, balance.field_mid_y())
+	enemy_base.setup(false, balance.base_max_hp, balance.field_mid_y(), _base_data)
 	enemy_base.base_destroyed.connect(_on_enemy_base_destroyed)
 
 	_spawn_capture_points()
@@ -180,10 +192,12 @@ func _setup_ui() -> void:
 	menu_btn.pressed.connect(_to_menu)
 	units_tab.pressed.connect(_show_units_tab)
 	buildings_tab.pressed.connect(_show_buildings_tab)
+	building_upgrade_btn.pressed.connect(_try_upgrade_selected)
 	_build_deploy_bar()
 	_build_build_bar()
 	bottom_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	help_panel.visible = false
+	building_info.visible = false
 	_show_units_tab()
 	_setup_minimap()
 
@@ -268,7 +282,7 @@ func _build_build_bar() -> void:
 		btn.expand_icon = true
 		btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		btn.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		var tex := data.get_texture()
+		var tex := data.get_texture(1)
 		if tex:
 			btn.icon = tex
 		btn.text = "%d" % data.cost
@@ -314,8 +328,14 @@ func _owned_income(team: int) -> float:
 	for n in get_tree().get_nodes_in_group("battle_buildings"):
 		if n is BattleBuilding:
 			var b: BattleBuilding = n
-			if not b.is_dead and b.team == team and b.data:
-				total += b.data.income_per_sec
+			if not b.is_dead and b.team == team:
+				var st := b.current_stats()
+				if st:
+					total += st.income_per_sec
+	if team == 0 and player_base:
+		total += player_base.income_per_sec()
+	elif team == 1 and enemy_base:
+		total += enemy_base.income_per_sec()
 	return total
 
 
@@ -325,7 +345,9 @@ func _barracks_cd_mult(team: int) -> float:
 		if n is BattleBuilding:
 			var b: BattleBuilding = n
 			if not b.is_dead and b.team == team and b.data and b.data.kind == BuildingData.Kind.BARRACKS:
-				m = minf(m, b.data.deploy_cooldown_mult)
+				var st := b.current_stats()
+				if st:
+					m = minf(m, st.deploy_cooldown_mult)
 	return m
 
 
@@ -386,6 +408,11 @@ func _tick_enemy(delta: float) -> void:
 		enemy_build_cd = randf_range(6.0, 11.0)
 		_enemy_try_build()
 
+	enemy_upgrade_cd -= delta
+	if enemy_upgrade_cd <= 0.0:
+		enemy_upgrade_cd = randf_range(8.0, 14.0)
+		_enemy_try_upgrade()
+
 	# Send idle-ish waves: occasionally order nearby enemy units toward player captures/base
 	if Engine.get_process_frames() % 90 == 0:
 		_enemy_push_orders()
@@ -427,6 +454,28 @@ func _enemy_try_build() -> void:
 		if _place_building(data, 1, pos):
 			enemy_money -= float(data.cost)
 			return
+
+
+func _enemy_try_upgrade() -> void:
+	# Upgrade base first if affordable, else a random owned building
+	if enemy_base and enemy_base.can_upgrade():
+		var cost := enemy_base.next_upgrade_cost()
+		if cost > 0 and enemy_money >= float(cost):
+			if enemy_base.start_upgrade():
+				enemy_money -= float(cost)
+				return
+	var candidates: Array[BattleBuilding] = []
+	for n in get_tree().get_nodes_in_group("battle_enemy_buildings"):
+		if n is BattleBuilding:
+			var b: BattleBuilding = n
+			if b.can_upgrade() and enemy_money >= float(b.next_upgrade_cost()):
+				candidates.append(b)
+	if candidates.is_empty():
+		return
+	var pick: BattleBuilding = candidates[randi() % candidates.size()]
+	var c := pick.next_upgrade_cost()
+	if pick.start_upgrade():
+		enemy_money -= float(c)
 
 
 func _enemy_build_site(data: BuildingData) -> Vector2:
@@ -553,18 +602,22 @@ func _arm_build(data: BuildingData) -> void:
 	if money < float(data.cost):
 		return
 	_show_buildings_tab()
+	_clear_building_selection()
 	_place_data = data
 	_attack_move_armed = false
 	if _ghost:
 		_ghost.queue_free()
 	_ghost = Node2D.new()
 	fx_root.add_child(_ghost)
-	var tex := data.get_texture()
+	var lv1 := data.get_level(1)
+	var tex := data.get_texture(1)
+	var sc := lv1.display_scale if lv1 else 0.4
 	if tex:
 		var spr := Sprite2D.new()
 		spr.texture = tex
 		spr.centered = false
-		spr.position = data.sprite_offset
+		spr.scale = Vector2(sc, sc)
+		spr.position = Vector2(-float(tex.get_width()) * sc * 0.5, -float(tex.get_height()) * sc)
 		spr.modulate = Color(1, 1, 1, 0.55)
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		_ghost.add_child(spr)
@@ -635,12 +688,43 @@ func _place_building(data: BuildingData, team: int, world_pos: Vector2) -> bool:
 
 
 func _try_upgrade_economy() -> void:
-	var cost := balance.upgrade_cost_for_level(economy_level)
-	if cost < 0 or money < float(cost):
-		return
-	money -= float(cost)
-	economy_level += 1
+	## Top-bar "Upgrade Base" — upgrades the player keep (economy tier tracks base level).
+	_select_base()
+	_try_upgrade_selected()
+
+
+func _on_player_base_level(new_level: int) -> void:
+	economy_level = new_level
 	_refresh_hud()
+
+
+func _try_upgrade_selected() -> void:
+	if match_over or paused:
+		return
+	if _base_selected and player_base:
+		if not player_base.can_upgrade():
+			_refresh_building_info()
+			return
+		var cost := player_base.next_upgrade_cost()
+		if cost < 0 or money < float(cost):
+			_refresh_building_info()
+			return
+		if player_base.start_upgrade():
+			money -= float(cost)
+		_refresh_hud()
+		return
+	if _selected_building and is_instance_valid(_selected_building) and not _selected_building.is_dead:
+		if not _selected_building.can_upgrade():
+			_refresh_building_info()
+			return
+		var bcost := _selected_building.next_upgrade_cost()
+		if bcost < 0 or money < float(bcost):
+			_refresh_building_info()
+			return
+		if _selected_building.start_upgrade():
+			money -= float(bcost)
+		_refresh_hud()
+
 
 
 func _toggle_pause() -> void:
@@ -650,18 +734,20 @@ func _toggle_pause() -> void:
 
 
 func _refresh_hud() -> void:
+	if player_base:
+		economy_level = player_base.level
 	var cap := balance.max_money_for_level(economy_level)
 	money_label.text = "Gold %d / %d" % [int(money), cap]
 	var income := balance.income_for_level(economy_level) + _owned_income(0)
-	var next_cost := balance.upgrade_cost_for_level(economy_level)
-	if next_cost < 0:
-		income_label.text = "Lv%d  +%.0f/s  MAX" % [economy_level, income]
+	var base_cost := player_base.next_upgrade_cost() if player_base else -1
+	if base_cost < 0:
+		income_label.text = "Base Lv%d  +%.0f/s  MAX" % [economy_level, income]
 		upgrade_btn.disabled = true
-		upgrade_btn.text = "Economy MAX"
+		upgrade_btn.text = "Base MAX"
 	else:
-		income_label.text = "Lv%d  +%.0f/s" % [economy_level, income]
-		upgrade_btn.disabled = money < float(next_cost)
-		upgrade_btn.text = "Upgrade (%d)" % next_cost
+		income_label.text = "Base Lv%d  +%.0f/s" % [economy_level, income]
+		upgrade_btn.disabled = money < float(base_cost) or (player_base != null and player_base.upgrading)
+		upgrade_btn.text = "Upgrade Base (%d)" % base_cost
 	wave_label.text = "Wave %d · %d:%02d" % [wave_index, int(match_time) / 60, int(match_time) % 60]
 	if player_base:
 		player_base_hp.max_value = player_base.max_hp
@@ -676,9 +762,14 @@ func _refresh_hud() -> void:
 		flags = "Attack-move armed"
 	elif _place_data:
 		flags = "Place %s" % _place_data.display_name
+	elif _base_selected:
+		flags = "Base selected"
+	elif _selected_building:
+		flags = "%s Lv%d" % [_selected_building.display_name, _selected_building.level]
 	elif _selected.size() > 0:
 		flags = "%d selected" % _selected.size()
 	status_label.text = flags
+	_refresh_building_info()
 
 
 func _update_deploy_button_states() -> void:
@@ -704,6 +795,8 @@ func _mouse_over_ui() -> bool:
 	if mp.y <= 56.0 or mp.y >= vr.y - 112.0:
 		return true
 	if help_panel.visible and help_panel.get_global_rect().has_point(mp):
+		return true
+	if building_info.visible and building_info.get_global_rect().has_point(mp):
 		return true
 	if minimap_panel.get_global_rect().has_point(mp):
 		return true
@@ -743,6 +836,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			KEY_H:
 				_hold_selected()
+			KEY_U:
+				_try_upgrade_selected()
+				get_viewport().set_input_as_handled()
 			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9:
 				var idx := key - KEY_1
 				if idx >= 0 and idx < _loadout.size():
@@ -832,23 +928,147 @@ func _click_select(world_pos: Vector2, add: bool) -> void:
 	var hit := _pick_player_unit(world_pos)
 	var now := Time.get_ticks_msec()
 	if hit != null and hit == _last_click_unit and now - _last_click_ms < 350:
+		_clear_building_selection()
 		_select_all_of_type(hit.stats.unit_id if hit.stats else "")
 		_last_click_ms = 0
 		_last_click_unit = null
 		return
 	_last_click_ms = now
 	_last_click_unit = hit
-	if hit == null:
-		if not add:
-			_clear_selection()
+	if hit != null:
+		_clear_building_selection()
+		if add:
+			_toggle_select(hit)
+		else:
+			_set_selection([hit])
 		return
-	if add:
-		_toggle_select(hit)
+	# Building / base selection (player side)
+	if player_base and player_base.contains_point(world_pos):
+		_clear_selection()
+		_select_base()
+		return
+	var bhit := _pick_player_building(world_pos)
+	if bhit != null:
+		_clear_selection()
+		_select_building(bhit)
+		return
+	if not add:
+		_clear_selection()
+		_clear_building_selection()
+
+
+func _pick_player_building(world_pos: Vector2) -> BattleBuilding:
+	var best: BattleBuilding = null
+	var best_d := 9999.0
+	for n in get_tree().get_nodes_in_group("battle_player_buildings"):
+		if n is BattleBuilding:
+			var b: BattleBuilding = n
+			if b.is_dead:
+				continue
+			if b.contains_point(world_pos):
+				var d := b.global_position.distance_to(world_pos)
+				if d < best_d:
+					best_d = d
+					best = b
+	return best
+
+
+func _select_building(b: BattleBuilding) -> void:
+	_clear_building_selection()
+	_selected_building = b
+	_base_selected = false
+	if b:
+		b.set_selected(true)
+	_refresh_building_info()
+
+
+func _select_base() -> void:
+	_clear_building_selection()
+	_base_selected = true
+	if player_base:
+		player_base.set_selected(true)
+	_refresh_building_info()
+
+
+func _clear_building_selection() -> void:
+	if _selected_building and is_instance_valid(_selected_building):
+		_selected_building.set_selected(false)
+	_selected_building = null
+	_base_selected = false
+	if player_base:
+		player_base.set_selected(false)
+	if building_info:
+		building_info.visible = false
+
+
+func _refresh_building_info() -> void:
+	if building_info == null:
+		return
+	var show := false
+	var title := ""
+	var stats_text := ""
+	var can_up := false
+	var cost := -1
+	var upgrading := false
+	var prog := 0.0
+	var prog_max := 1.0
+
+	if _base_selected and player_base:
+		show = true
+		title = "Base  ·  Lv%d / %d" % [player_base.level, player_base.data.max_level() if player_base.data else 4]
+		var st := player_base.current_stats()
+		stats_text = "HP %d/%d\nIncome +%.1f/s\nEconomy tier Lv%d" % [
+			player_base.hp, player_base.max_hp,
+			st.income_per_sec if st else 0.0,
+			player_base.level,
+		]
+		can_up = player_base.can_upgrade()
+		cost = player_base.next_upgrade_cost()
+		upgrading = player_base.upgrading
+		prog = player_base.upgrade_time_total - player_base.upgrade_time_left
+		prog_max = maxf(0.01, player_base.upgrade_time_total)
+	elif _selected_building and is_instance_valid(_selected_building) and not _selected_building.is_dead:
+		var b := _selected_building
+		show = true
+		title = "%s  ·  Lv%d / %d" % [b.display_name, b.level, b.data.max_level() if b.data else 4]
+		var st2 := b.current_stats()
+		match b.data.kind if b.data else BuildingData.Kind.TOWER:
+			BuildingData.Kind.TOWER:
+				stats_text = "HP %d/%d\nATK %d  Range %.0f" % [b.hp, b.max_hp, st2.attack if st2 else 0, st2.attack_range if st2 else 0.0]
+			BuildingData.Kind.MINE:
+				stats_text = "HP %d/%d\nIncome +%.1f/s" % [b.hp, b.max_hp, st2.income_per_sec if st2 else 0.0]
+			BuildingData.Kind.BARRACKS:
+				stats_text = "HP %d/%d\nDeploy CD ×%.2f" % [b.hp, b.max_hp, st2.deploy_cooldown_mult if st2 else 1.0]
+			_:
+				stats_text = "HP %d/%d" % [b.hp, b.max_hp]
+		can_up = b.can_upgrade()
+		cost = b.next_upgrade_cost()
+		upgrading = b.upgrading
+		prog = b.upgrade_time_total - b.upgrade_time_left
+		prog_max = maxf(0.01, b.upgrade_time_total)
+
+	building_info.visible = show
+	if not show:
+		return
+	building_info_title.text = title
+	building_info_stats.text = stats_text
+	building_info_progress.visible = upgrading
+	if upgrading:
+		building_info_progress.max_value = prog_max
+		building_info_progress.value = prog
+	if upgrading:
+		building_upgrade_btn.text = "Upgrading…"
+		building_upgrade_btn.disabled = true
+	elif not can_up:
+		building_upgrade_btn.text = "Max level"
+		building_upgrade_btn.disabled = true
 	else:
-		_set_selection([hit])
+		building_upgrade_btn.text = "Upgrade %d  [U]" % cost
+		building_upgrade_btn.disabled = money < float(cost)
 
 
 func _box_select(screen_a: Vector2, screen_b: Vector2, add: bool) -> void:
+	_clear_building_selection()
 	var wa := _screen_to_world(screen_a)
 	var wb := _screen_to_world(screen_b)
 	var rect := Rect2(Vector2(minf(wa.x, wb.x), minf(wa.y, wb.y)), Vector2(absf(wa.x - wb.x), absf(wa.y - wb.y)))
@@ -1084,6 +1304,7 @@ func _update_rally_marker() -> void:
 
 
 func _set_selection(units: Array) -> void:
+	_clear_building_selection()
 	_clear_selection()
 	for u in units:
 		if u is CharacterActor and not (u as CharacterActor).is_dead:
@@ -1133,6 +1354,10 @@ func _prune_selection() -> void:
 		if is_instance_valid(u) and not u.is_dead:
 			keep.append(u)
 	_selected = keep
+	if _selected_building != null and (not is_instance_valid(_selected_building) or _selected_building.is_dead):
+		_selected_building = null
+		if building_info:
+			building_info.visible = false
 
 
 func _zoom_camera(delta_zoom: float) -> void:
@@ -1179,32 +1404,54 @@ func _run_sim() -> void:
 		_try_deploy(unit_id)
 		spawned += 1
 		await get_tree().create_timer(0.1).timeout
-	# Place a tower and mine near base
+	# Place a tower and mine near base, then upgrade
 	var tower := BuildingCatalog.by_id("arrow_tower")
 	var mine := BuildingCatalog.by_id("gold_mine")
+	var wall := BuildingCatalog.by_id("wall")
 	if tower:
-		money += 200.0
+		money += 400.0
 		_place_building(tower, 0, Vector2(balance.player_base_x + 150.0, balance.lane_y(1)))
 	if mine:
-		money += 200.0
+		money += 400.0
 		_place_building(mine, 0, Vector2(balance.player_base_x + 150.0, balance.lane_y(0)))
+	if wall:
+		money += 200.0
+		_place_building(wall, 0, Vector2(balance.player_base_x + 220.0, balance.lane_y(1)))
+	money += 800.0
+	for n in get_tree().get_nodes_in_group("battle_player_buildings"):
+		if n is BattleBuilding and (n as BattleBuilding).can_upgrade():
+			var b: BattleBuilding = n
+			var c := b.next_upgrade_cost()
+			if money >= float(c) and b.start_upgrade():
+				money -= float(c)
+	if player_base and player_base.can_upgrade():
+		var bc := player_base.next_upgrade_cost()
+		if money >= float(bc) and player_base.start_upgrade():
+			money -= float(bc)
 	# Capture progress: dump units on a point
 	_select_all_player()
 	if _capture_points.size() > 0:
 		_order_attack_move((_capture_points[0] as CapturePoint).global_position)
 	enemy_budget = 700.0
+	enemy_money = 600.0
 	for _i in 8:
 		_enemy_try_spawn()
 		await get_tree().create_timer(0.08).timeout
 	_enemy_try_build()
+	_enemy_try_upgrade()
 	await get_tree().create_timer(8.0).timeout
 	var owned := 0
 	for cp in _capture_points:
 		if cp is CapturePoint and (cp as CapturePoint).owner_team == 0:
 			owned += 1
 	var bcount := get_tree().get_nodes_in_group("battle_buildings").size()
-	var report := "battle_sim ok rts+map spawned=%d players=%d enemies=%d money=%d captures=%d buildings=%d time=%.1f\n" % [
-		spawned, _count_team(0), _count_team(1), int(money), owned, bcount, match_time
+	var max_lv := 1
+	for n2 in get_tree().get_nodes_in_group("battle_buildings"):
+		if n2 is BattleBuilding:
+			max_lv = maxi(max_lv, (n2 as BattleBuilding).level)
+	var report := "battle_sim ok rts+map spawned=%d players=%d enemies=%d money=%d captures=%d buildings=%d max_bld_lv=%d base_lv=%d time=%.1f\n" % [
+		spawned, _count_team(0), _count_team(1), int(money), owned, bcount, max_lv,
+		player_base.level if player_base else 1, match_time
 	]
 	var f := FileAccess.open("res://artifacts/battle_sim.txt", FileAccess.WRITE)
 	if f:

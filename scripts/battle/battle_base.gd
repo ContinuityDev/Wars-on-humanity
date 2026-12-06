@@ -1,73 +1,223 @@
 class_name BattleBase
 extends Combatant
-## Keep / castle base. Texture from assets/buildings/base_*.png (swappable).
+## Player/enemy keep with 4 castle upgrade levels (base_castle art).
 
 signal base_destroyed
+signal level_changed(new_level: int)
+signal selected_changed(is_selected: bool)
 
 @export var is_player_base: bool = true
 @export var body_width: float = 96.0
 @export var body_height: float = 128.0
 
+var data: BuildingData
+var level: int = 1
+var upgrading: bool = false
+var upgrade_time_left: float = 0.0
+var upgrade_time_total: float = 0.0
+
 var _sprite: Sprite2D
 var _hp_bar: ProgressBar
+var _upgrade_bar: ProgressBar
+var _select_ring: Polygon2D
+var _selected: bool = false
 
 
-func setup(player_side: bool, hp: int, mid_y: float) -> void:
+func setup(player_side: bool, _hp_unused: int, mid_y: float, p_data: BuildingData = null) -> void:
 	is_player_base = player_side
-	max_hp = hp
-	self.hp = hp
+	data = p_data if p_data else (load("res://data/buildings/base.tres") as BuildingData)
+	level = 1
 	display_name = "Player Base" if player_side else "Enemy Base"
 	position.y = mid_y
+	_apply_level_stats(false)
 	_build_visuals()
+	_refresh_sprite()
 	hp_changed.connect(_on_hp_changed)
 	died.connect(_on_died)
-	_on_hp_changed(self.hp, max_hp)
+	_on_hp_changed(hp, max_hp)
+
+
+func current_stats() -> BuildingLevelStats:
+	return data.get_level(level) if data else null
+
+
+func can_upgrade() -> bool:
+	return data != null and not is_dead and not upgrading and level < data.max_level()
+
+
+func next_upgrade_cost() -> int:
+	if not can_upgrade():
+		return -1
+	return data.upgrade_cost_to(level + 1)
+
+
+func start_upgrade() -> bool:
+	if not can_upgrade():
+		return false
+	var next := data.get_level(level + 1)
+	upgrading = true
+	upgrade_time_total = maxf(0.4, next.upgrade_time)
+	upgrade_time_left = upgrade_time_total
+	if _upgrade_bar:
+		_upgrade_bar.visible = true
+		_upgrade_bar.max_value = upgrade_time_total
+		_upgrade_bar.value = 0.0
+	return true
+
+
+func set_selected(value: bool) -> void:
+	_selected = value
+	if _select_ring:
+		_select_ring.visible = value
+	_update_hp_vis()
+	selected_changed.emit(value)
+
+
+func is_selected() -> bool:
+	return _selected
+
+
+func income_per_sec() -> float:
+	var stats := current_stats()
+	return stats.income_per_sec if stats else 0.0
 
 
 func get_hit_x() -> float:
 	if is_player_base:
-		return global_position.x + body_width * 0.42
-	return global_position.x - body_width * 0.42
+		return global_position.x + body_width * 0.35
+	return global_position.x - body_width * 0.35
 
 
 func contains_point(world_pos: Vector2) -> bool:
+	var stats := current_stats()
+	var sc := stats.display_scale if stats else 0.55
+	var tex := data.get_texture(level) if data else null
+	var half_w := body_width * 0.55
+	var tall := body_height
+	if tex:
+		half_w = maxf(40.0, float(tex.get_width()) * sc * 0.5)
+		tall = maxf(60.0, float(tex.get_height()) * sc)
 	var local := to_local(world_pos)
-	return Rect2(-body_width * 0.55, -body_height - 10.0, body_width * 1.1, body_height + 30.0).has_point(local)
+	return Rect2(-half_w, -tall - 8.0, half_w * 2.0, tall + 20.0).has_point(local)
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	if is_dead or not upgrading:
+		return
+	upgrade_time_left = maxf(0.0, upgrade_time_left - delta)
+	if _upgrade_bar:
+		_upgrade_bar.value = upgrade_time_total - upgrade_time_left
+	if upgrade_time_left <= 0.0:
+		_finish_upgrade()
+
+
+func _finish_upgrade() -> void:
+	upgrading = false
+	if _upgrade_bar:
+		_upgrade_bar.visible = false
+	level = mini(level + 1, data.max_level())
+	_apply_level_stats(true)
+	_refresh_sprite()
+	level_changed.emit(level)
+
+
+func _apply_level_stats(keep_ratio: bool) -> void:
+	var stats := current_stats()
+	if stats == null:
+		max_hp = 1200
+		hp = max_hp
+		return
+	var old_max := max_hp
+	var old_hp := hp
+	max_hp = stats.max_hp
+	if keep_ratio and old_max > 0:
+		var ratio := float(old_hp) / float(old_max)
+		hp = clampi(int(round(float(max_hp) * ratio)), 1, max_hp)
+		hp = mini(max_hp, hp + maxi(0, max_hp - old_max) / 2)
+	else:
+		hp = max_hp
+	var tex := data.get_texture(level) if data else null
+	var sc := stats.display_scale
+	if tex:
+		body_width = float(tex.get_width()) * sc
+		body_height = float(tex.get_height()) * sc
+	hp_changed.emit(hp, max_hp)
 
 
 func _build_visuals() -> void:
-	var path := "res://assets/buildings/base_player.png" if is_player_base else "res://assets/buildings/base_enemy.png"
+	_select_ring = Polygon2D.new()
+	_select_ring.color = Color(0.35, 0.85, 1.0, 0.35) if is_player_base else Color(1.0, 0.4, 0.35, 0.35)
+	_select_ring.polygon = PackedVector2Array([
+		Vector2(-36, 0), Vector2(-16, -8), Vector2(16, -8), Vector2(36, 0),
+		Vector2(16, 8), Vector2(-16, 8),
+	])
+	_select_ring.visible = false
+	add_child(_select_ring)
+
+	var shadow := ColorRect.new()
+	shadow.size = Vector2(80, 12)
+	shadow.position = Vector2(-40, -4)
+	shadow.color = Color(0.05, 0.06, 0.07, 0.4)
+	shadow.name = "Shadow"
+	add_child(shadow)
+
 	_sprite = Sprite2D.new()
 	_sprite.centered = false
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	if ResourceLoader.exists(path):
-		_sprite.texture = load(path)
-	_sprite.position = Vector2(-body_width * 0.5, -body_height)
 	add_child(_sprite)
 
-	# Soft ground shadow
-	var shadow := ColorRect.new()
-	shadow.size = Vector2(body_width + 16.0, 12.0)
-	shadow.position = Vector2(-(body_width + 16.0) * 0.5, -4.0)
-	shadow.color = Color(0.05, 0.06, 0.07, 0.4)
-	add_child(shadow)
-	move_child(shadow, 0)
-
 	_hp_bar = ProgressBar.new()
-	_hp_bar.position = Vector2(-48, -body_height - 16)
-	_hp_bar.size = Vector2(96, 8)
+	_hp_bar.size = Vector2(72, 8)
 	_hp_bar.show_percentage = false
-	_hp_bar.max_value = max_hp
-	_hp_bar.value = hp
 	_hp_bar.visible = false
 	add_child(_hp_bar)
+
+	_upgrade_bar = ProgressBar.new()
+	_upgrade_bar.size = Vector2(72, 6)
+	_upgrade_bar.show_percentage = false
+	_upgrade_bar.visible = false
+	var ubg := StyleBoxFlat.new()
+	ubg.bg_color = Color(0.12, 0.12, 0.14, 0.9)
+	var ufg := StyleBoxFlat.new()
+	ufg.bg_color = Color(0.95, 0.75, 0.25)
+	_upgrade_bar.add_theme_stylebox_override("background", ubg)
+	_upgrade_bar.add_theme_stylebox_override("fill", ufg)
+	add_child(_upgrade_bar)
+
+
+func _refresh_sprite() -> void:
+	var stats := current_stats()
+	var tex := data.get_texture(level) if data else null
+	var sc := stats.display_scale if stats else 0.55
+	if tex != null:
+		_sprite.texture = tex
+		_sprite.scale = Vector2(sc, sc)
+		_sprite.position = Vector2(-float(tex.get_width()) * sc * 0.5, -float(tex.get_height()) * sc)
+	if is_player_base:
+		_sprite.modulate = Color.WHITE
+	else:
+		_sprite.modulate = Color(1.25, 0.7, 0.7)
+		_sprite.flip_h = true
+	var top := _sprite.position.y - 12.0
+	_hp_bar.position = Vector2(-36, top)
+	_upgrade_bar.position = Vector2(-36, top - 8.0)
+	var shadow := get_node_or_null("Shadow") as ColorRect
+	if shadow:
+		shadow.size = Vector2(body_width * 0.7, 12)
+		shadow.position = Vector2(-shadow.size.x * 0.5, -4)
 
 
 func _on_hp_changed(current: int, maximum: int) -> void:
 	if _hp_bar:
 		_hp_bar.max_value = maximum
 		_hp_bar.value = current
-		_hp_bar.visible = current < maximum and current > 0
+	_update_hp_vis()
+
+
+func _update_hp_vis() -> void:
+	if _hp_bar:
+		_hp_bar.visible = _selected or (hp < max_hp and hp > 0)
 
 
 func _on_died() -> void:

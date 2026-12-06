@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ccqngyu6bgmlx"
-path="res://.godot/imported/wall.png-cc7925b8cc021e65653e9b50c7a7f589.ctex"
+uid="uid://di1exr1iwik1c"
+path="res://.godot/imported/level_1.png-9171ed1a8f19a408149736063639c8ac.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/buildings/wall.png"
-dest_files=["res://.godot/imported/wall.png-cc7925b8cc021e65653e9b50c7a7f589.ctex"]
+source_file="res://assets/buildings/arrow_tower/level_1.png"
+dest_files=["res://.godot/imported/level_1.png-9171ed1a8f19a408149736063639c8ac.ctex"]
 
 [params]
 

@@ -84,9 +84,9 @@ max_value = 1200.0
 value = 1200.0
 
 [node name="UpgradeButton" type="Button" parent="UI/TopBar/Row"]
-custom_minimum_size = Vector2(150, 32)
+custom_minimum_size = Vector2(160, 32)
 layout_mode = 2
-text = "Upgrade Economy"
+text = "Upgrade Base"
 
 [node name="HelpButton" type="Button" parent="UI/TopBar/Row"]
 custom_minimum_size = Vector2(36, 32)
@@ -170,6 +170,43 @@ layout_mode = 2
 mouse_filter = 0
 color = Color(0.12, 0.16, 0.12, 0.92)
 
+[node name="BuildingInfo" type="PanelContainer" parent="UI"]
+visible = false
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -250.0
+offset_top = 60.0
+offset_right = -12.0
+offset_bottom = 210.0
+
+[node name="VBox" type="VBoxContainer" parent="UI/BuildingInfo"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Title" type="Label" parent="UI/BuildingInfo/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Building"
+
+[node name="Stats" type="Label" parent="UI/BuildingInfo/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.8, 0.84, 0.88, 1)
+text = "Stats"
+autowrap_mode = 2
+
+[node name="UpgradeProgress" type="ProgressBar" parent="UI/BuildingInfo/VBox"]
+visible = false
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+show_percentage = false
+
+[node name="UpgradeButton" type="Button" parent="UI/BuildingInfo/VBox"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+text = "Upgrade [U]"
+
 [node name="HelpPanel" type="PanelContainer" parent="UI"]
 visible = false
 anchors_preset = 8
@@ -190,7 +227,7 @@ fit_content = true
 scroll_active = true
 text = "[b]Controls[/b]
 LMB drag — box select
-LMB click — select unit
+LMB click — select unit / building
 Shift + click/box — add
 Double-click — select type
 Ctrl+A — select all
@@ -198,8 +235,10 @@ RMB ground — move (formation)
 RMB enemy — attack
 A then click — attack-move
 H — hold
+U — upgrade selected building / base
 1–8 — deploy
 Buildings tab — place structure
+Upgrade Base — upgrades your keep
 WASD / edge / MMB — pan
 Wheel — zoom
 F1 / ? — toggle this help

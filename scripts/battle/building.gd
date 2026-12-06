@@ -1,34 +1,43 @@
 class_name BattleBuilding
 extends Combatant
-## Placeable structure: tower / wall / mine / barracks.
-## Art comes from BuildingData.sprite / sprite_path (swap textures freely).
+## Placeable structure with 4 upgrade levels. Art from BuildingData.levels.
 
 signal building_destroyed(building: BattleBuilding)
+signal level_changed(building: BattleBuilding, new_level: int)
+signal selected_changed(building: BattleBuilding, is_selected: bool)
 
 var data: BuildingData
 var team: int = 0
 var map: BattleMap
+var level: int = 1
 var attack_cd: float = 0.0
+
+var upgrading: bool = false
+var upgrade_time_left: float = 0.0
+var upgrade_time_total: float = 0.0
+
 var _sprite: Sprite2D
 var _hp_bar: ProgressBar
+var _upgrade_bar: ProgressBar
+var _select_ring: Polygon2D
+var _selected: bool = false
 
 
-func setup(p_data: BuildingData, p_team: int, world_pos: Vector2, p_map: BattleMap) -> void:
+func setup(p_data: BuildingData, p_team: int, world_pos: Vector2, p_map: BattleMap, start_level: int = 1) -> void:
 	data = p_data
 	team = p_team
 	map = p_map
-	max_hp = data.max_hp
-	hp = max_hp
-	defence = 8 if data.kind != BuildingData.Kind.WALL else 14
-	special_defence = 6
-	display_name = data.display_name
+	level = clampi(start_level, 1, data.max_level() if data else 1)
+	display_name = data.display_name if data else "Building"
 	global_position = world_pos
 	add_to_group("battle_buildings")
 	if team == 0:
 		add_to_group("battle_player_buildings")
 	else:
 		add_to_group("battle_enemy_buildings")
+	_apply_level_stats(false)
 	_build_visuals()
+	_refresh_sprite()
 	if map:
 		map.set_blocked_rect(global_position - Vector2(8, 8), data.footprint, true)
 	hp_changed.connect(_on_hp)
@@ -36,23 +45,107 @@ func setup(p_data: BuildingData, p_team: int, world_pos: Vector2, p_map: BattleM
 	_on_hp(hp, max_hp)
 
 
+func current_stats() -> BuildingLevelStats:
+	return data.get_level(level) if data else null
+
+
+func can_upgrade() -> bool:
+	return data != null and not is_dead and not upgrading and level < data.max_level()
+
+
+func next_upgrade_cost() -> int:
+	if not can_upgrade():
+		return -1
+	return data.upgrade_cost_to(level + 1)
+
+
+func start_upgrade() -> bool:
+	if not can_upgrade():
+		return false
+	var next := data.get_level(level + 1)
+	upgrading = true
+	upgrade_time_total = maxf(0.4, next.upgrade_time)
+	upgrade_time_left = upgrade_time_total
+	if _upgrade_bar:
+		_upgrade_bar.visible = true
+		_upgrade_bar.max_value = upgrade_time_total
+		_upgrade_bar.value = 0.0
+	return true
+
+
+func set_selected(value: bool) -> void:
+	_selected = value
+	if _select_ring:
+		_select_ring.visible = value
+	_update_hp_bar_vis()
+	selected_changed.emit(self, value)
+
+
+func is_selected() -> bool:
+	return _selected
+
+
+func contains_point(world_pos: Vector2) -> bool:
+	var stats := current_stats()
+	var sc := stats.display_scale if stats else 0.4
+	var tex := data.get_texture(level) if data else null
+	var half_w := 28.0
+	var tall := 48.0
+	if tex:
+		half_w = maxf(20.0, float(tex.get_width()) * sc * 0.5)
+		tall = maxf(32.0, float(tex.get_height()) * sc)
+	return Rect2(global_position - Vector2(half_w, tall), Vector2(half_w * 2.0, tall + 8.0)).has_point(world_pos)
+
+
 func _process(delta: float) -> void:
 	super._process(delta)
 	if is_dead or data == null:
 		return
+	if upgrading:
+		upgrade_time_left = maxf(0.0, upgrade_time_left - delta)
+		if _upgrade_bar:
+			_upgrade_bar.value = upgrade_time_total - upgrade_time_left
+		if upgrade_time_left <= 0.0:
+			_finish_upgrade()
+		return
 	attack_cd = maxf(0.0, attack_cd - delta)
-	if data.kind == BuildingData.Kind.TOWER and attack_cd <= 0.0:
-		_tower_try_shot()
+	var stats := current_stats()
+	if stats and data.kind == BuildingData.Kind.TOWER and attack_cd <= 0.0 and stats.attack > 0:
+		_tower_try_shot(stats)
 
 
-func contains_point(world_pos: Vector2) -> bool:
-	var half := Vector2(data.footprint) * 16.0
-	return Rect2(global_position - half, half * 2.0).has_point(world_pos)
+func _finish_upgrade() -> void:
+	upgrading = false
+	if _upgrade_bar:
+		_upgrade_bar.visible = false
+	level = mini(level + 1, data.max_level())
+	_apply_level_stats(true)
+	_refresh_sprite()
+	level_changed.emit(self, level)
 
 
-func _tower_try_shot() -> void:
+func _apply_level_stats(keep_hp_ratio: bool) -> void:
+	var stats := current_stats()
+	if stats == null:
+		return
+	var old_max := max_hp
+	var old_hp := hp
+	max_hp = stats.max_hp
+	defence = 8 if data.kind != BuildingData.Kind.WALL else 14
+	special_defence = 6
+	if keep_hp_ratio and old_max > 0:
+		var ratio := float(old_hp) / float(old_max)
+		hp = clampi(int(round(float(max_hp) * ratio)), 1, max_hp)
+		# Bonus: also heal the newly gained max a bit
+		hp = mini(max_hp, hp + maxi(0, max_hp - old_max) / 2)
+	else:
+		hp = max_hp
+	hp_changed.emit(hp, max_hp)
+
+
+func _tower_try_shot(stats: BuildingLevelStats) -> void:
 	var best: Combatant = null
-	var best_d := data.attack_range
+	var best_d := stats.attack_range
 	for n in get_tree().get_nodes_in_group("battle_units"):
 		if not (n is CharacterActor):
 			continue
@@ -65,8 +158,8 @@ func _tower_try_shot() -> void:
 			best = u
 	if best == null:
 		return
-	attack_cd = data.attack_cooldown
-	var dmg := DamageFormula.physical_damage(float(data.attack), best.get_defence())
+	attack_cd = stats.attack_cooldown
+	var dmg := DamageFormula.physical_damage(float(stats.attack), best.get_defence())
 	best.take_damage(dmg, false, self)
 	_spawn_bolt(best.global_position)
 
@@ -79,46 +172,76 @@ func _spawn_bolt(to: Vector2) -> void:
 	if parent and parent.get_node_or_null("World/Projectiles"):
 		parent = parent.get_node("World/Projectiles")
 	parent.add_child(bolt)
-	bolt.global_position = global_position
+	bolt.global_position = global_position + Vector2(0, -30)
 	var tw := bolt.create_tween()
 	tw.tween_property(bolt, "global_position", to, 0.18)
 	tw.tween_callback(bolt.queue_free)
 
 
 func _build_visuals() -> void:
+	_select_ring = Polygon2D.new()
+	_select_ring.color = Color(0.35, 0.85, 1.0, 0.35)
+	_select_ring.polygon = PackedVector2Array([
+		Vector2(-22, 0), Vector2(-10, -6), Vector2(10, -6), Vector2(22, 0),
+		Vector2(10, 6), Vector2(-10, 6),
+	])
+	_select_ring.visible = false
+	add_child(_select_ring)
+
 	_sprite = Sprite2D.new()
 	_sprite.centered = false
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	var tex := data.get_texture() if data else null
-	if tex != null:
-		_sprite.texture = tex
-		_sprite.position = data.sprite_offset
-	else:
-		# Fallback colored block if texture missing
-		_sprite.position = Vector2(-16, -32)
 	add_child(_sprite)
-	if tex == null:
-		var fallback := ColorRect.new()
-		fallback.size = Vector2(32, 32)
-		fallback.position = Vector2(-16, -32)
-		fallback.color = Color(0.4, 0.42, 0.48) if team == 0 else Color(0.5, 0.28, 0.28)
-		add_child(fallback)
-	elif team == 1:
-		_sprite.modulate = Color(1.15, 0.85, 0.85)
 
 	_hp_bar = ProgressBar.new()
-	_hp_bar.position = Vector2(-28, data.sprite_offset.y - 10.0 if data else -66.0)
 	_hp_bar.size = Vector2(56, 7)
 	_hp_bar.show_percentage = false
 	_hp_bar.visible = false
 	add_child(_hp_bar)
+
+	_upgrade_bar = ProgressBar.new()
+	_upgrade_bar.size = Vector2(56, 6)
+	_upgrade_bar.show_percentage = false
+	_upgrade_bar.visible = false
+	var ubg := StyleBoxFlat.new()
+	ubg.bg_color = Color(0.12, 0.12, 0.14, 0.9)
+	var ufg := StyleBoxFlat.new()
+	ufg.bg_color = Color(0.95, 0.75, 0.25)
+	_upgrade_bar.add_theme_stylebox_override("background", ubg)
+	_upgrade_bar.add_theme_stylebox_override("fill", ufg)
+	add_child(_upgrade_bar)
+
+
+func _refresh_sprite() -> void:
+	var stats := current_stats()
+	var tex := data.get_texture(level) if data else null
+	var sc := stats.display_scale if stats else 0.4
+	if tex != null:
+		_sprite.texture = tex
+		_sprite.scale = Vector2(sc, sc)
+		_sprite.position = Vector2(-float(tex.get_width()) * sc * 0.5, -float(tex.get_height()) * sc)
+		_sprite.visible = true
+	else:
+		_sprite.visible = false
+	if team == 1:
+		_sprite.modulate = Color(1.2, 0.72, 0.72)
+	else:
+		_sprite.modulate = Color.WHITE
+	var top := _sprite.position.y - 10.0
+	_hp_bar.position = Vector2(-28, top)
+	_upgrade_bar.position = Vector2(-28, top - 8.0)
 
 
 func _on_hp(current: int, maximum: int) -> void:
 	if _hp_bar:
 		_hp_bar.max_value = maximum
 		_hp_bar.value = current
-		_hp_bar.visible = current < maximum and current > 0
+	_update_hp_bar_vis()
+
+
+func _update_hp_bar_vis() -> void:
+	if _hp_bar:
+		_hp_bar.visible = _selected or (hp < max_hp and hp > 0)
 
 
 func _on_died() -> void:

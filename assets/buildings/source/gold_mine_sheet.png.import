@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cx2fdj5tn2aky"
-path="res://.godot/imported/arrow_tower.png-448af2eafa6e556f8ed9401d85faf5d4.ctex"
+uid="uid://dtncq564cj1c8"
+path="res://.godot/imported/gold_mine_sheet.png-eb102a4812b93ca39511fd71baf1a095.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/buildings/arrow_tower.png"
-dest_files=["res://.godot/imported/arrow_tower.png-448af2eafa6e556f8ed9401d85faf5d4.ctex"]
+source_file="res://assets/buildings/source/gold_mine_sheet.png"
+dest_files=["res://.godot/imported/gold_mine_sheet.png-eb102a4812b93ca39511fd71baf1a095.ctex"]
 
 [params]
 

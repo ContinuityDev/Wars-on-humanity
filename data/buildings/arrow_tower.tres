@@ -1,26 +1,69 @@
-[gd_resource type="Resource" script_class="BuildingData" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="BuildingData" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/battle/building_data.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/buildings/arrow_tower.png" id="2"]
+[ext_resource type="Script" path="res://scripts/battle/building_level_stats.gd" id="2"]
 
-[resource]
-script = ExtResource("1")
-building_id = "arrow_tower"
-display_name = "Arrow Tower"
-description = "Auto-fires at enemies in range."
-kind = 0
-cost = 120
+[sub_resource type="Resource" id="L1"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/arrow_tower/level_1.png"
 max_hp = 220
-footprint = Vector2i(1, 1)
-sprite = ExtResource("2")
-sprite_path = "res://assets/buildings/arrow_tower.png"
-sprite_size = Vector2i(64, 64)
-sprite_offset = Vector2(-32, -64)
+upgrade_cost_from_prev = 0
+upgrade_time = 0.0
 attack = 14
 attack_range = 220.0
 attack_cooldown = 0.85
 income_per_sec = 0.0
 deploy_cooldown_mult = 1.0
+display_scale = 0.38
+
+[sub_resource type="Resource" id="L2"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/arrow_tower/level_2.png"
+max_hp = 300
+upgrade_cost_from_prev = 100
+upgrade_time = 2.0
+attack = 20
+attack_range = 255.0
+attack_cooldown = 0.8
+income_per_sec = 0.0
+deploy_cooldown_mult = 1.0
+display_scale = 0.42
+
+[sub_resource type="Resource" id="L3"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/arrow_tower/level_3.png"
+max_hp = 400
+upgrade_cost_from_prev = 180
+upgrade_time = 2.5
+attack = 28
+attack_range = 295.0
+attack_cooldown = 0.75
+income_per_sec = 0.0
+deploy_cooldown_mult = 1.0
+display_scale = 0.46
+
+[sub_resource type="Resource" id="L4"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/arrow_tower/level_4.png"
+max_hp = 520
+upgrade_cost_from_prev = 280
+upgrade_time = 3.0
+attack = 38
+attack_range = 340.0
+attack_cooldown = 0.7
+income_per_sec = 0.0
+deploy_cooldown_mult = 1.0
+display_scale = 0.52
+
+[resource]
+script = ExtResource("1")
+building_id = "arrow_tower"
+display_name = "Arrow Tower"
+description = "Auto-fires at enemies. Upgrades raise damage and range."
+kind = 0
+cost = 120
+footprint = Vector2i(1, 1)
+levels = Array[ExtResource("2")]([SubResource("L1"), SubResource("L2"), SubResource("L3"), SubResource("L4")])
 place_near_base = true
 place_near_capture = true
 place_radius = 180.0

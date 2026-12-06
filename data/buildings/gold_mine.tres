@@ -1,26 +1,69 @@
-[gd_resource type="Resource" script_class="BuildingData" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="BuildingData" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/battle/building_data.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/buildings/gold_mine.png" id="2"]
+[ext_resource type="Script" path="res://scripts/battle/building_level_stats.gd" id="2"]
 
-[resource]
-script = ExtResource("1")
-building_id = "gold_mine"
-display_name = "Gold Mine"
-description = "Passive gold income."
-kind = 2
-cost = 140
+[sub_resource type="Resource" id="L1"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/gold_mine/level_1.png"
 max_hp = 180
-footprint = Vector2i(1, 1)
-sprite = ExtResource("2")
-sprite_path = "res://assets/buildings/gold_mine.png"
-sprite_size = Vector2i(64, 56)
-sprite_offset = Vector2(-32, -56)
+upgrade_cost_from_prev = 0
+upgrade_time = 0.0
 attack = 0
 attack_range = 0.0
 attack_cooldown = 1.0
 income_per_sec = 4.0
 deploy_cooldown_mult = 1.0
+display_scale = 0.36
+
+[sub_resource type="Resource" id="L2"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/gold_mine/level_2.png"
+max_hp = 240
+upgrade_cost_from_prev = 110
+upgrade_time = 2.0
+attack = 0
+attack_range = 0.0
+attack_cooldown = 1.0
+income_per_sec = 6.5
+deploy_cooldown_mult = 1.0
+display_scale = 0.40
+
+[sub_resource type="Resource" id="L3"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/gold_mine/level_3.png"
+max_hp = 320
+upgrade_cost_from_prev = 190
+upgrade_time = 2.5
+attack = 0
+attack_range = 0.0
+attack_cooldown = 1.0
+income_per_sec = 9.5
+deploy_cooldown_mult = 1.0
+display_scale = 0.44
+
+[sub_resource type="Resource" id="L4"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/gold_mine/level_4.png"
+max_hp = 420
+upgrade_cost_from_prev = 300
+upgrade_time = 3.0
+attack = 0
+attack_range = 0.0
+attack_cooldown = 1.0
+income_per_sec = 14.0
+deploy_cooldown_mult = 1.0
+display_scale = 0.50
+
+[resource]
+script = ExtResource("1")
+building_id = "gold_mine"
+display_name = "Gold Mine"
+description = "Passive gold income. Upgrades raise income and HP."
+kind = 2
+cost = 140
+footprint = Vector2i(1, 1)
+levels = Array[ExtResource("2")]([SubResource("L1"), SubResource("L2"), SubResource("L3"), SubResource("L4")])
 place_near_base = true
 place_near_capture = true
 place_radius = 160.0

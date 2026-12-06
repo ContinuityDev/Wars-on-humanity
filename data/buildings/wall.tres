@@ -1,26 +1,69 @@
-[gd_resource type="Resource" script_class="BuildingData" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="BuildingData" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/battle/building_data.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/buildings/wall.png" id="2"]
+[ext_resource type="Script" path="res://scripts/battle/building_level_stats.gd" id="2"]
 
-[resource]
-script = ExtResource("1")
-building_id = "wall"
-display_name = "Barricade"
-description = "Blocks pathing and soaks damage."
-kind = 1
-cost = 60
+[sub_resource type="Resource" id="L1"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/barricade/level_1.png"
 max_hp = 320
-footprint = Vector2i(1, 1)
-sprite = ExtResource("2")
-sprite_path = "res://assets/buildings/wall.png"
-sprite_size = Vector2i(64, 48)
-sprite_offset = Vector2(-32, -48)
+upgrade_cost_from_prev = 0
+upgrade_time = 0.0
 attack = 0
 attack_range = 0.0
 attack_cooldown = 1.0
 income_per_sec = 0.0
 deploy_cooldown_mult = 1.0
+display_scale = 0.34
+
+[sub_resource type="Resource" id="L2"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/barricade/level_2.png"
+max_hp = 450
+upgrade_cost_from_prev = 80
+upgrade_time = 1.8
+attack = 0
+attack_range = 0.0
+attack_cooldown = 1.0
+income_per_sec = 0.0
+deploy_cooldown_mult = 1.0
+display_scale = 0.38
+
+[sub_resource type="Resource" id="L3"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/barricade/level_3.png"
+max_hp = 620
+upgrade_cost_from_prev = 140
+upgrade_time = 2.2
+attack = 0
+attack_range = 0.0
+attack_cooldown = 1.0
+income_per_sec = 0.0
+deploy_cooldown_mult = 1.0
+display_scale = 0.42
+
+[sub_resource type="Resource" id="L4"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/barricade/level_4.png"
+max_hp = 850
+upgrade_cost_from_prev = 220
+upgrade_time = 2.8
+attack = 0
+attack_range = 0.0
+attack_cooldown = 1.0
+income_per_sec = 0.0
+deploy_cooldown_mult = 1.0
+display_scale = 0.48
+
+[resource]
+script = ExtResource("1")
+building_id = "wall"
+display_name = "Barricade"
+description = "Blocks pathing and soaks damage. Upgrades add HP and bulk."
+kind = 1
+cost = 60
+footprint = Vector2i(1, 1)
+levels = Array[ExtResource("2")]([SubResource("L1"), SubResource("L2"), SubResource("L3"), SubResource("L4")])
 place_near_base = true
 place_near_capture = true
 place_radius = 200.0
