@@ -1,0 +1,96 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/main_demo.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/characters/DwarfAxe.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/characters/SkeletonScythe.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/characters/CrossbowArcher.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://scenes/characters/Swordswoman.tscn" id="5"]
+
+[node name="Main" type="Node2D"]
+script = ExtResource("1")
+
+[node name="Background" type="CanvasLayer" parent="."]
+layer = -1
+
+[node name="ColorRect" type="ColorRect" parent="Background"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.16, 0.19, 0.24, 1)
+
+[node name="Ground" type="ColorRect" parent="Background"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -210.0
+grow_horizontal = 2
+grow_vertical = 0
+color = Color(0.22, 0.28, 0.24, 1)
+
+[node name="GroundLine" type="ColorRect" parent="Background"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -212.0
+offset_bottom = -210.0
+grow_horizontal = 2
+grow_vertical = 0
+color = Color(0.35, 0.42, 0.36, 1)
+
+[node name="Characters" type="Node2D" parent="."]
+position = Vector2(0, 430)
+
+[node name="DwarfAxe" parent="Characters" instance=ExtResource("2")]
+position = Vector2(190, 0)
+scale = Vector2(0.85, 0.85)
+
+[node name="SkeletonScythe" parent="Characters" instance=ExtResource("3")]
+position = Vector2(490, 0)
+scale = Vector2(0.85, 0.85)
+
+[node name="CrossbowArcher" parent="Characters" instance=ExtResource("4")]
+position = Vector2(790, 0)
+scale = Vector2(0.9, 0.9)
+
+[node name="Swordswoman" parent="Characters" instance=ExtResource("5")]
+position = Vector2(1090, 0)
+scale = Vector2(0.85, 0.85)
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="Title" type="Label" parent="UI"]
+offset_left = 24.0
+offset_top = 16.0
+offset_right = 700.0
+offset_bottom = 52.0
+theme_override_colors/font_color = Color(0.95, 0.96, 0.98, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 28
+text = "Pixel Character Sprites"
+
+[node name="Instructions" type="Label" parent="UI"]
+offset_left = 24.0
+offset_top = 56.0
+offset_right = 900.0
+offset_bottom = 120.0
+theme_override_colors/font_color = Color(0.82, 0.86, 0.9, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 16
+text = "1 Idle (loop)   2 Run (loop)   3 Attack   4 Death   F Flip facing"
+
+[node name="StatusLabel" type="Label" parent="UI"]
+offset_left = 24.0
+offset_top = 100.0
+offset_right = 700.0
+offset_bottom = 128.0
+theme_override_colors/font_color = Color(0.7, 0.9, 0.75, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.06, 0.08, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 16
+text = "Animation: idle  |  Facing: right"

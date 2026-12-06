@@ -1,0 +1,28 @@
+{
+  "characters": [
+    {
+      "name": "crossbow_archer",
+      "frame_width": 281,
+      "frame_height": 229,
+      "warnings": []
+    },
+    {
+      "name": "dwarf_axe",
+      "frame_width": 308,
+      "frame_height": 299,
+      "warnings": []
+    },
+    {
+      "name": "skeleton_scythe",
+      "frame_width": 331,
+      "frame_height": 249,
+      "warnings": []
+    },
+    {
+      "name": "swordswoman",
+      "frame_width": 300,
+      "frame_height": 257,
+      "warnings": []
+    }
+  ]
+}

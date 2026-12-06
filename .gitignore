@@ -1,0 +1,21 @@
+# Godot 4
+.godot/
+*.translation
+export_presets.cfg
+.import/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+*~
+*.swp
+.idea/
+.vscode/
+
+# Local capture scratch
+/tmp/
