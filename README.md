@@ -23,11 +23,11 @@ godot --headless --export-release "Web" build/web/index.html
 | Input | Action |
 |-------|--------|
 | Left-drag | Box-select |
-| Left-click | Select unit / building / base |
+| Left-click | Select unit / building / base; empty / non-friendly click deselects |
 | Shift + click/box | Add to selection |
 | Double-click | Select all of that type |
 | Ctrl+A | Select all |
-| Right-click ground | Move (loose formation) |
+| Right-click ground | Move (frontline ahead, backline behind; group capped to slowest) |
 | Right-click enemy / building / base | Attack |
 | A then click | Attack-move |
 | H | Hold |

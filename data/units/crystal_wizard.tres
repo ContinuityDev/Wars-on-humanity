@@ -29,4 +29,5 @@ special_defence = 12
 is_ranged = true
 range_px = 280.0
 tags = PackedStringArray("caster")
+is_backline = true
 special = SubResource("SpecialAbility_crystal_barrage")

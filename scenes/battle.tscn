@@ -224,10 +224,11 @@ scroll_active = true
 text = "[b]Controls[/b]
 LMB drag — box select
 LMB click — select unit / building
+LMB empty — deselect / close panels
 Shift + click/box — add
 Double-click — select type
 Ctrl+A — select all
-RMB ground — move (formation)
+RMB ground — move (front / backline)
 RMB enemy — attack
 A then click — attack-move
 H — hold

@@ -17,6 +17,8 @@ var move_target: Vector2 = Vector2.ZERO
 var attack_target: Combatant = null
 var _path: PackedVector2Array = PackedVector2Array()
 var _path_i: int = 0
+## Optional group-formation speed ceiling (raw UnitStats speed before move_speed_scale).
+var _speed_cap: float = 0.0
 
 var _unit: CharacterActor
 var _busy_attack: bool = false
@@ -56,17 +58,19 @@ func configure(
 	order = Order.IDLE
 
 
-func issue_move(world_pos: Vector2) -> void:
+func issue_move(world_pos: Vector2, speed_cap: float = 0.0) -> void:
 	order = Order.MOVE
 	move_target = _clamp(world_pos)
 	attack_target = null
+	_speed_cap = speed_cap
 	_set_path(move_target)
 
 
-func issue_attack_move(world_pos: Vector2) -> void:
+func issue_attack_move(world_pos: Vector2, speed_cap: float = 0.0) -> void:
 	order = Order.ATTACK_MOVE
 	move_target = _clamp(world_pos)
 	attack_target = null
+	_speed_cap = speed_cap
 	_set_path(move_target)
 
 
@@ -75,6 +79,7 @@ func issue_attack(target: Combatant) -> void:
 		return
 	order = Order.ATTACK_TARGET
 	attack_target = target
+	_speed_cap = 0.0
 	move_target = _target_pos(target)
 	_set_path(move_target)
 
@@ -82,6 +87,7 @@ func issue_attack(target: Combatant) -> void:
 func issue_hold() -> void:
 	order = Order.IDLE
 	attack_target = null
+	_speed_cap = 0.0
 	_path = PackedVector2Array()
 	_path_i = 0
 	move_target = _unit.global_position
@@ -149,6 +155,7 @@ func _tick_move(delta: float, allow_acquire: bool) -> void:
 			return
 	if _follow_path(delta):
 		order = Order.IDLE
+		_speed_cap = 0.0
 		_play_idle()
 
 
@@ -200,6 +207,8 @@ func _move_step(dest: Vector2, delta: float) -> void:
 	if dist < 0.001:
 		return
 	var speed := _unit.get_effective().speed
+	if _speed_cap > 0.0:
+		speed = minf(speed, _speed_cap)
 	if balance:
 		speed *= balance.move_speed_scale
 	var step := minf(dist, speed * delta)

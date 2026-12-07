@@ -101,6 +101,12 @@ const BUILDING_INFO_OPEN_TOP := -430.0
 const BUILDING_INFO_OPEN_BOTTOM := -258.0
 const BUILDING_INFO_CLOSED_TOP := -190.0
 const BUILDING_INFO_CLOSED_BOTTOM := -18.0
+## Mouse travel below this stays a click (deselect / pick); above becomes box-drag.
+const CLICK_DRAG_THRESHOLD_PX := 8.0
+const FORMATION_MIN_SPACING_MULT := 0.55
+const FORMATION_DEPTH_MULT := 0.9
+## Extra depth between frontline and backline ranks (px multiplier on spacing).
+const FORMATION_RANK_GAP_MULT := 1.45
 
 
 func _ready() -> void:
@@ -1152,8 +1158,9 @@ func _on_left_mouse(mb: InputEventMouseButton) -> void:
 			return
 		_box_selecting = true
 		_box_start_screen = mb.position
-		select_box.visible = true
-		_update_select_box(mb.position)
+		# Keep the marquee hidden until drag exceeds the click threshold.
+		select_box.visible = false
+		select_box.size = Vector2.ZERO
 		get_viewport().set_input_as_handled()
 	else:
 		if not _box_selecting:
@@ -1162,7 +1169,8 @@ func _on_left_mouse(mb: InputEventMouseButton) -> void:
 		select_box.visible = false
 		var end_screen := mb.position
 		var add := Input.is_physical_key_pressed(KEY_SHIFT)
-		if (end_screen - _box_start_screen).length() < 6.0:
+		if (end_screen - _box_start_screen).length() < CLICK_DRAG_THRESHOLD_PX:
+			# Plain left click: pick friendly unit/building, else clear selection + panels.
 			_click_select(_screen_to_world(end_screen), add)
 		else:
 			_box_select(_box_start_screen, end_screen, add)
@@ -1172,6 +1180,10 @@ func _on_left_mouse(mb: InputEventMouseButton) -> void:
 func _update_select_box(end_screen: Vector2) -> void:
 	var a := _box_start_screen
 	var b := end_screen
+	if (b - a).length() < CLICK_DRAG_THRESHOLD_PX:
+		select_box.visible = false
+		return
+	select_box.visible = true
 	select_box.position = Vector2(minf(a.x, b.x), minf(a.y, b.y))
 	select_box.size = Vector2(absf(a.x - b.x), absf(a.y - b.y))
 
@@ -1406,25 +1418,31 @@ func _on_right_click(screen_pos: Vector2) -> void:
 
 
 func _order_move(world_pos: Vector2) -> void:
-	_flash_marker(_move_marker, world_pos)
-	var offsets := _formation_offsets(_selected.size())
-	var i := 0
-	for u in _selected:
-		var brain := _brain_of(u)
-		if brain:
-			brain.call("issue_move", world_pos + offsets[i])
-		i += 1
+	_issue_group_ground_order(world_pos, false)
 
 
 func _order_attack_move(world_pos: Vector2) -> void:
+	_issue_group_ground_order(world_pos, true)
+
+
+func _issue_group_ground_order(world_pos: Vector2, attack_move: bool) -> void:
+	_prune_selection()
+	if _selected.is_empty():
+		return
 	_flash_marker(_move_marker, world_pos)
-	var offsets := _formation_offsets(_selected.size())
-	var i := 0
+	var destinations := _formation_destinations(_selected, world_pos)
+	var speed_cap := _formation_speed_cap(_selected)
 	for u in _selected:
+		if not is_instance_valid(u) or u.is_dead:
+			continue
 		var brain := _brain_of(u)
-		if brain:
-			brain.call("issue_attack_move", world_pos + offsets[i])
-		i += 1
+		if brain == null:
+			continue
+		var dest: Vector2 = destinations[u] if destinations.has(u) else world_pos
+		if attack_move:
+			brain.call("issue_attack_move", dest, speed_cap)
+		else:
+			brain.call("issue_move", dest, speed_cap)
 
 
 func _order_attack(target: Combatant) -> void:
@@ -1442,24 +1460,130 @@ func _hold_selected() -> void:
 			brain.call("issue_hold")
 
 
-func _formation_offsets(count: int) -> Array[Vector2]:
-	var out: Array[Vector2] = []
-	if count <= 1:
-		out.append(Vector2.ZERO)
+func _unit_is_backline(unit: CharacterActor) -> bool:
+	if unit == null or unit.stats == null:
+		return false
+	return unit.stats.resolves_as_backline()
+
+
+func _formation_speed_cap(units: Array[CharacterActor]) -> float:
+	var cap := 0.0
+	var found := false
+	for u in units:
+		if not is_instance_valid(u) or u.is_dead:
+			continue
+		var spd := u.get_effective().speed
+		if not found or spd < cap:
+			cap = spd
+			found = true
+	return cap if found else 0.0
+
+
+## Direction-relative front/back ranks. Returns CharacterActor -> world destination.
+func _formation_destinations(units: Array[CharacterActor], dest: Vector2) -> Dictionary:
+	var out: Dictionary = {}
+	var living: Array[CharacterActor] = []
+	for u in units:
+		if is_instance_valid(u) and not u.is_dead:
+			living.append(u)
+	if living.is_empty():
 		return out
-	var spacing := balance.formation_spacing if balance else 34.0
-	var cols := int(ceil(sqrt(float(count))))
-	var rows := int(ceil(float(count) / float(cols)))
-	for i in count:
+	if living.size() == 1:
+		out[living[0]] = dest
+		return out
+
+	var centroid := Vector2.ZERO
+	for u in living:
+		centroid += u.global_position
+	centroid /= float(living.size())
+
+	var forward := dest - centroid
+	if forward.length() < 8.0:
+		forward = Vector2.RIGHT
+	else:
+		forward = forward.normalized()
+	var right := Vector2(-forward.y, forward.x)
+
+	var front: Array[CharacterActor] = []
+	var back: Array[CharacterActor] = []
+	for u in living:
+		if _unit_is_backline(u):
+			back.append(u)
+		else:
+			front.append(u)
+	# Homogeneous group: one block still oriented toward the destination.
+	if front.is_empty():
+		front = back.duplicate()
+		back.clear()
+	elif back.is_empty():
+		pass
+
+	var base_spacing := balance.formation_spacing if balance else 34.0
+	var widest := maxi(front.size(), back.size())
+	var spacing := _compress_formation_spacing(dest, right, base_spacing, widest)
+	var rank_gap := spacing * FORMATION_RANK_GAP_MULT
+
+	# Frontline sits on / slightly past the click; backline sits clearly behind.
+	var front_anchor := dest + forward * (spacing * 0.15)
+	_place_formation_rank(out, front, front_anchor, forward, right, spacing)
+	if not back.is_empty():
+		var back_anchor := dest - forward * rank_gap
+		_place_formation_rank(out, back, back_anchor, forward, right, spacing)
+	return out
+
+
+func _compress_formation_spacing(center: Vector2, right: Vector2, spacing: float, rank_count: int) -> float:
+	if map == null or rank_count <= 1:
+		return spacing
+	var half_span := float(rank_count - 1) * 0.5 * spacing
+	var edge := center + right * half_span
+	var edge2 := center - right * half_span
+	if map.is_world_walkable(edge) and map.is_world_walkable(edge2):
+		return spacing
+	# Lane too narrow — shrink lateral spacing until edges fit (or hit floor).
+	var s := spacing
+	var floor_s := spacing * FORMATION_MIN_SPACING_MULT
+	while s > floor_s + 0.5:
+		s *= 0.85
+		half_span = float(rank_count - 1) * 0.5 * s
+		edge = center + right * half_span
+		edge2 = center - right * half_span
+		if map.is_world_walkable(edge) and map.is_world_walkable(edge2):
+			break
+	return maxf(s, floor_s)
+
+
+func _place_formation_rank(
+	out: Dictionary,
+	rank: Array[CharacterActor],
+	anchor: Vector2,
+	forward: Vector2,
+	right: Vector2,
+	spacing: float
+) -> void:
+	if rank.is_empty():
+		return
+	# Wider ranks use multiple rows; row 0 is the leading edge toward the destination.
+	var cols := mini(rank.size(), 4) if rank.size() <= 4 else int(ceil(sqrt(float(rank.size()))))
+	cols = maxi(cols, 1)
+	for i in rank.size():
 		var col := i % cols
 		var row := int(i / cols)
-		# Loose staggered grid centered on click point
-		var ox := (float(col) - float(cols - 1) * 0.5) * spacing
-		var oy := (float(row) - float(rows - 1) * 0.5) * spacing * 0.85
+		var lat := (float(col) - float(cols - 1) * 0.5) * spacing
 		if row % 2 == 1:
-			ox += spacing * 0.35
-		out.append(Vector2(ox, oy))
-	return out
+			lat += spacing * 0.28
+		var along := -float(row) * spacing * FORMATION_DEPTH_MULT
+		var pos := anchor + right * lat + forward * along
+		out[rank[i]] = _clamp_formation_point(pos)
+
+
+func _clamp_formation_point(pos: Vector2) -> Vector2:
+	if map and map.is_world_walkable(pos):
+		return pos
+	if map:
+		var cell: Vector2i = map.nearest_walkable(map.world_to_cell(pos))
+		return map.cell_to_world_center(cell)
+	return balance.clamp_field(pos) if balance else pos
 
 
 func _update_minimap() -> void:

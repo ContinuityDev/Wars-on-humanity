@@ -29,9 +29,26 @@ extends Resource
 @export var range_px: float = 80.0
 ## Free-form tags for combat rules (e.g. "mounted").
 @export var tags: PackedStringArray = []
+## Formation rank. When false, auto-defaults from ranged/caster/long range.
+@export var is_backline: bool = false
 
 @export_group("Special")
 @export var special: SpecialAbility
+
+## Long-range melee/support threshold used when `is_backline` is left false.
+const AUTO_BACKLINE_RANGE_PX := 180.0
+
+
+## True for formation rear ranks (ranged, casters/healers, cannoneer, long range).
+func resolves_as_backline() -> bool:
+	if is_backline:
+		return true
+	if is_ranged:
+		return true
+	for tag in tags:
+		if tag == "caster" or tag == "healer":
+			return true
+	return range_px >= AUTO_BACKLINE_RANGE_PX
 
 
 ## Suggested deploy cost from base stats (before role tuning).

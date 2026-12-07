@@ -30,4 +30,5 @@ special_defence = 6
 is_ranged = true
 range_px = 360.0
 tags = PackedStringArray()
+is_backline = true
 special = SubResource("SpecialAbility_aimed_shot")

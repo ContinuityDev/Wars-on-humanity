@@ -31,4 +31,5 @@ special_defence = 14
 is_ranged = true
 range_px = 260.0
 tags = PackedStringArray("caster")
+is_backline = true
 special = SubResource("SpecialAbility_spirit_blessing")

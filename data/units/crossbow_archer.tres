@@ -28,4 +28,5 @@ defence = 5
 special_defence = 7
 is_ranged = true
 range_px = 320.0
+is_backline = true
 special = SubResource("SpecialAbility_bolt")
