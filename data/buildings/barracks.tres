@@ -10,11 +10,11 @@ max_hp = 260
 upgrade_cost_from_prev = 0
 upgrade_time = 0.0
 attack = 0
-attack_range = 0.0
+attack_range = 0
 attack_cooldown = 1.0
 income_per_sec = 0.0
 deploy_cooldown_mult = 0.75
-display_scale = 0.55
+display_scale = 0.319
 
 [sub_resource type="Resource" id="L2"]
 script = ExtResource("2")
@@ -23,11 +23,11 @@ max_hp = 340
 upgrade_cost_from_prev = 120
 upgrade_time = 2.0
 attack = 0
-attack_range = 0.0
+attack_range = 0
 attack_cooldown = 1.0
 income_per_sec = 0.0
 deploy_cooldown_mult = 0.65
-display_scale = 0.58
+display_scale = 0.3364
 
 [sub_resource type="Resource" id="L3"]
 script = ExtResource("2")
@@ -36,11 +36,11 @@ max_hp = 440
 upgrade_cost_from_prev = 200
 upgrade_time = 2.5
 attack = 0
-attack_range = 0.0
+attack_range = 0
 attack_cooldown = 1.0
 income_per_sec = 0.0
 deploy_cooldown_mult = 0.55
-display_scale = 0.62
+display_scale = 0.3596
 
 [sub_resource type="Resource" id="L4"]
 script = ExtResource("2")
@@ -49,11 +49,11 @@ max_hp = 560
 upgrade_cost_from_prev = 320
 upgrade_time = 3.0
 attack = 0
-attack_range = 0.0
+attack_range = 0
 attack_cooldown = 1.0
 income_per_sec = 0.0
 deploy_cooldown_mult = 0.45
-display_scale = 0.66
+display_scale = 0.3828
 
 [resource]
 script = ExtResource("1")
@@ -67,4 +67,4 @@ native_facing = 0
 levels = Array[ExtResource("2")]([SubResource("L1"), SubResource("L2"), SubResource("L3"), SubResource("L4")])
 place_near_base = true
 place_near_capture = true
-place_radius = 210.0
+place_radius = 121.8

@@ -12,15 +12,16 @@ extends Resource
 @export var player_base_x: float = 140.0
 @export var enemy_base_x: float = 5460.0
 @export var base_max_hp: int = 1200
-@export var unit_scale: float = 0.36
-@export var unit_spawn_y_jitter: float = 28.0
+## Visual scale for unit actors (~0.21 ≈ 58% of prior 0.36).
+@export var unit_scale: float = 0.21
+@export var unit_spawn_y_jitter: float = 16.0
 @export var cell_size: float = 24.0
 ## Half-height of each dirt lane in cells (legacy straight lanes; organic uses path radius).
 @export var lane_half_cells: int = 3
 ## Base carve radius (cells) for winding dirt routes.
 @export var lane_path_radius: float = 3.2
 @export var map_seed: int = 42
-@export var formation_spacing: float = 44.0
+@export var formation_spacing: float = 26.0
 ## Multiplier on unit walk speed (longer map needs a slight nudge).
 @export var move_speed_scale: float = 1.22
 
@@ -47,27 +48,28 @@ extends Resource
 @export var rally_offset_x: float = 110.0
 
 @export_group("Enemy AI")
-## Mirrors player 0-gold open: accumulate from flat keep income before first spend.
+## Legacy unused — enemy spends `enemy_money` only (same economy as player).
 @export var enemy_starting_budget: float = 0.0
-@export var enemy_budget_per_sec: float = 6.5
-@export var enemy_budget_ramp_per_min: float = 5.0
-@export var enemy_spawn_interval_start: float = 3.6
-@export var enemy_spawn_interval_min: float = 1.2
-@export var enemy_interval_shrink_per_min: float = 0.32
+@export var enemy_budget_per_sec: float = 0.0
+@export var enemy_budget_ramp_per_min: float = 0.0
+@export var enemy_spawn_interval_start: float = 5.5
+@export var enemy_spawn_interval_min: float = 2.2
+@export var enemy_interval_shrink_per_min: float = 0.25
 @export var enemy_max_spend_fraction: float = 0.55
 @export var enemy_prefer_cheap_until_sec: float = 55.0
+## Same open as the player: 0 gold, earn via keep + mines + captures.
 @export var enemy_starting_money: float = 0.0
 ## Chance each upgrade tick to invest in a unit-type upgrade instead of buildings.
 @export var enemy_unit_upgrade_chance: float = 0.42
 
 @export_group("Combat / RTS")
 @export var special_use_chance: float = 0.45
-@export var projectile_speed: float = 520.0
+@export var projectile_speed: float = 300.0
 @export var death_despawn_delay: float = 1.1
-@export var aggro_range: float = 220.0
-@export var move_arrive_dist: float = 14.0
-@export var separation_radius: float = 30.0
-@export var separation_strength: float = 110.0
+@export var aggro_range: float = 128.0
+@export var move_arrive_dist: float = 8.0
+@export var separation_radius: float = 18.0
+@export var separation_strength: float = 64.0
 @export var range_scale: float = 0.55
 
 @export_group("Camera")

@@ -39,7 +39,7 @@ func setup(p_data: BuildingData, p_team: int, world_pos: Vector2, p_map: BattleM
 	_build_visuals()
 	_refresh_sprite()
 	if map:
-		map.set_blocked_rect(global_position - Vector2(8, 8), data.footprint, true)
+		map.set_blocked_rect(global_position - Vector2(5, 5), data.footprint, true)
 	hp_changed.connect(_on_hp)
 	died.connect(_on_died)
 	_on_hp(hp, max_hp)
@@ -182,8 +182,8 @@ func _build_visuals() -> void:
 	_select_ring = Polygon2D.new()
 	_select_ring.color = TeamColors.with_alpha(TeamColors.selection, 0.4)
 	_select_ring.polygon = PackedVector2Array([
-		Vector2(-22, 0), Vector2(-10, -6), Vector2(10, -6), Vector2(22, 0),
-		Vector2(10, 6), Vector2(-10, 6),
+		Vector2(-13, 0), Vector2(-6, -4), Vector2(6, -4), Vector2(13, 0),
+		Vector2(6, 4), Vector2(-6, 4),
 	])
 	_select_ring.visible = false
 	add_child(_select_ring)
@@ -194,13 +194,13 @@ func _build_visuals() -> void:
 	add_child(_sprite)
 
 	_hp_bar = ProgressBar.new()
-	_hp_bar.size = Vector2(56, 7)
+	_hp_bar.size = Vector2(34, 5)
 	_hp_bar.show_percentage = false
 	_hp_bar.visible = false
 	add_child(_hp_bar)
 
 	_upgrade_bar = ProgressBar.new()
-	_upgrade_bar.size = Vector2(56, 6)
+	_upgrade_bar.size = Vector2(34, 4)
 	_upgrade_bar.show_percentage = false
 	_upgrade_bar.visible = false
 	var ubg := StyleBoxFlat.new()
@@ -215,7 +215,7 @@ func _build_visuals() -> void:
 func _refresh_sprite() -> void:
 	var stats := current_stats()
 	var tex := data.get_texture(level) if data else null
-	var sc := stats.display_scale if stats else 0.4
+	var sc := stats.display_scale if stats else 0.23
 	if tex != null:
 		_sprite.texture = tex
 		_sprite.scale = Vector2(sc, sc)
@@ -227,9 +227,9 @@ func _refresh_sprite() -> void:
 		_sprite.visible = false
 	_sprite.modulate = TeamColors.building_modulate(team)
 	# HUD bars stay unflipped (not children of the sprite).
-	var top := _sprite.position.y - 10.0
-	_hp_bar.position = Vector2(-28, top)
-	_upgrade_bar.position = Vector2(-28, top - 8.0)
+	var top := _sprite.position.y - 8.0
+	_hp_bar.position = Vector2(-17, top)
+	_upgrade_bar.position = Vector2(-17, top - 6.0)
 
 
 func _on_hp(current: int, maximum: int) -> void:
@@ -246,6 +246,6 @@ func _update_hp_bar_vis() -> void:
 
 func _on_died() -> void:
 	if map and data:
-		map.set_blocked_rect(global_position - Vector2(8, 8), data.footprint, false)
+		map.set_blocked_rect(global_position - Vector2(5, 5), data.footprint, false)
 	building_destroyed.emit(self)
 	queue_free()

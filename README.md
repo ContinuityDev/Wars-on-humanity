@@ -29,14 +29,15 @@ godot --headless --export-release "Web" build/web/index.html
 | Ctrl+A | Select all |
 | Right-click ground | Move (frontline ahead, backline behind; group capped to slowest) |
 | Right-click enemy / building / base | Attack |
+| Right-drag / middle-drag | Pan camera |
 | A then click | Attack-move |
 | H | Hold |
 | U | Upgrade selected building / base |
-| Buildings tab + click | Place building |
+| Units / Buildings / Upgrades tabs | Deploy, place, or buy unit stat upgrades |
 | Esc | Cancel / close help / pause |
-| WASD / arrows / edge / middle-drag | Pan |
+| WASD / arrows / edge | Pan |
 | Mouse wheel | Zoom |
-| Minimap click/drag | Jump camera |
+| Minimap click/drag | Pan camera |
 | `1`–`8` | Deploy |
 | F1 / `?` | Toggle controls help |
 

@@ -132,7 +132,7 @@ func _process(delta: float) -> void:
 
 
 func _attack_range() -> float:
-	return maxf(24.0, _unit.get_effective().range_px * balance.range_scale)
+	return maxf(14.0, _unit.get_effective().range_px * balance.range_scale)
 
 
 func _aggro_range() -> float:

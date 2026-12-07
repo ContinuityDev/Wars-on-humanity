@@ -83,6 +83,12 @@ show_percentage = false
 max_value = 1200.0
 value = 1200.0
 
+[node name="EnemyGoldLabel" type="Label" parent="UI/TopBar/Row"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.55, 0.72, 1, 1)
+text = "E-Gold 0"
+
 [node name="HelpButton" type="Button" parent="UI/TopBar/Row"]
 custom_minimum_size = Vector2(36, 32)
 layout_mode = 2
@@ -130,6 +136,12 @@ layout_mode = 2
 toggle_mode = true
 text = "Buildings"
 
+[node name="UpgradesTab" type="Button" parent="UI/BottomPanel/VBox/Tabs"]
+custom_minimum_size = Vector2(100, 26)
+layout_mode = 2
+toggle_mode = true
+text = "Upgrades"
+
 [node name="StatusLabel" type="Label" parent="UI/BottomPanel/VBox/Tabs"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -146,6 +158,12 @@ alignment = 1
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 6
+alignment = 1
+
+[node name="UpgradesRow" type="HBoxContainer" parent="UI/BottomPanel/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
 alignment = 1
 
 [node name="Minimap" type="PanelContainer" parent="UI"]
@@ -228,16 +246,18 @@ LMB empty — deselect / close panels
 Shift + click/box — add
 Double-click — select type
 Ctrl+A — select all
-RMB ground — move (front / backline)
-RMB enemy — attack
+RMB click — move / attack
+RMB drag — pan camera
+MMB drag — pan camera
+Minimap drag — pan camera
 A then click — attack-move
 H — hold
 U — upgrade selected building / base
 1–8 — deploy
-Click base — Units/Buildings panel
+Click base — Units / Buildings / Upgrades
 Click building — upgrade panel
 Esc — deselect / cancel
-WASD / edge / MMB — pan
+WASD / edge — pan
 Wheel — zoom
 F1 / ? — toggle this help
 Esc — cancel / pause"

@@ -36,7 +36,8 @@ extends Resource
 @export var special: SpecialAbility
 
 ## Long-range melee/support threshold used when `is_backline` is left false.
-const AUTO_BACKLINE_RANGE_PX := 180.0
+## Tuned for post-shrink world ranges (~0.58× prior art).
+const AUTO_BACKLINE_RANGE_PX := 105.0
 
 
 ## True for formation rear ranks (ranged, casters/healers, cannoneer, long range).

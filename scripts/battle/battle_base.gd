@@ -151,15 +151,15 @@ func _build_visuals() -> void:
 	_select_ring = Polygon2D.new()
 	_select_ring.color = TeamColors.with_alpha(TeamColors.selection, 0.4)
 	_select_ring.polygon = PackedVector2Array([
-		Vector2(-36, 0), Vector2(-16, -8), Vector2(16, -8), Vector2(36, 0),
-		Vector2(16, 8), Vector2(-16, 8),
+		Vector2(-22, 0), Vector2(-10, -5), Vector2(10, -5), Vector2(22, 0),
+		Vector2(10, 5), Vector2(-10, 5),
 	])
 	_select_ring.visible = false
 	add_child(_select_ring)
 
 	var shadow := ColorRect.new()
-	shadow.size = Vector2(80, 12)
-	shadow.position = Vector2(-40, -4)
+	shadow.size = Vector2(48, 8)
+	shadow.position = Vector2(-24, -3)
 	shadow.color = Color(0.05, 0.06, 0.07, 0.4)
 	shadow.name = "Shadow"
 	add_child(shadow)
@@ -170,13 +170,13 @@ func _build_visuals() -> void:
 	add_child(_sprite)
 
 	_hp_bar = ProgressBar.new()
-	_hp_bar.size = Vector2(72, 8)
+	_hp_bar.size = Vector2(44, 6)
 	_hp_bar.show_percentage = false
 	_hp_bar.visible = false
 	add_child(_hp_bar)
 
 	_upgrade_bar = ProgressBar.new()
-	_upgrade_bar.size = Vector2(72, 6)
+	_upgrade_bar.size = Vector2(44, 4)
 	_upgrade_bar.show_percentage = false
 	_upgrade_bar.visible = false
 	var ubg := StyleBoxFlat.new()
@@ -191,7 +191,7 @@ func _build_visuals() -> void:
 func _refresh_sprite() -> void:
 	var stats := current_stats()
 	var tex := data.get_texture(level) if data else null
-	var sc := stats.display_scale if stats else 0.55
+	var sc := stats.display_scale if stats else 0.36
 	var team := 0 if is_player_base else 1
 	if tex != null:
 		_sprite.texture = tex
@@ -200,13 +200,13 @@ func _refresh_sprite() -> void:
 		_sprite.position = Vector2(-float(tex.get_width()) * sc * 0.5, -float(tex.get_height()) * sc)
 		_sprite.flip_h = data.should_flip_for_team(team) if data else (not is_player_base)
 	_sprite.modulate = TeamColors.building_modulate(team)
-	var top := _sprite.position.y - 12.0
-	_hp_bar.position = Vector2(-36, top)
-	_upgrade_bar.position = Vector2(-36, top - 8.0)
+	var top := _sprite.position.y - 10.0
+	_hp_bar.position = Vector2(-22, top)
+	_upgrade_bar.position = Vector2(-22, top - 6.0)
 	var shadow := get_node_or_null("Shadow") as ColorRect
 	if shadow:
-		shadow.size = Vector2(body_width * 0.7, 12)
-		shadow.position = Vector2(-shadow.size.x * 0.5, -4)
+		shadow.size = Vector2(body_width * 0.7, 8)
+		shadow.position = Vector2(-shadow.size.x * 0.5, -3)
 
 
 func _on_hp_changed(current: int, maximum: int) -> void:

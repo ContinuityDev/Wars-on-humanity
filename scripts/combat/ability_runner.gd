@@ -107,11 +107,24 @@ static func _is_structure(target: Combatant) -> bool:
 
 static func _offense_stat(eff: EffectiveStats, target: Combatant, attacker: Node = null) -> int:
 	## Buildings/bases take building_damage; units take attack.
+	## IMPORTANT: never recurse — unit-vs-unit must return attack (+ bonus).
 	if eff == null:
 		return 1
 	if _is_structure(target):
 		return maxi(1, eff.building_damage)
 	return maxi(1, eff.attack + _attack_bonus(attacker))
+
+
+## Regression guard for the 83bc658 unit-vs-unit stack overflow.
+static func self_test_offense_routing() -> bool:
+	var eff := EffectiveStats.new()
+	eff.attack = 17
+	eff.building_damage = 29
+	var vs_unit := _offense_stat(eff, null, null)
+	if vs_unit != 17:
+		push_error("offense_stat unit path expected 17, got %d" % vs_unit)
+		return false
+	return true
 
 
 static func _deal(attacker: Node, target: Combatant, eff: EffectiveStats, dmg: int, is_special: bool) -> int:
