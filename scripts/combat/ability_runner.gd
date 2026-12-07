@@ -111,7 +111,7 @@ static func _offense_stat(eff: EffectiveStats, target: Combatant, attacker: Node
 		return 1
 	if _is_structure(target):
 		return maxi(1, eff.building_damage)
-	return maxi(1, _offense_stat(eff, target, attacker))
+	return maxi(1, eff.attack + _attack_bonus(attacker))
 
 
 static func _deal(attacker: Node, target: Combatant, eff: EffectiveStats, dmg: int, is_special: bool) -> int:
