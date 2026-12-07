@@ -3,10 +3,15 @@ extends Node
 
 signal loadout_changed
 
+const MODE_DUEL := "1v1"
+const MODE_FFA4 := "ffa4"
+
 var selected_unit_ids: PackedStringArray = PackedStringArray()
 ## unit_id → Array[ItemData] equipped for battle (weapon/armour/accessory).
 var equipment_by_unit: Dictionary = {}
 var balance: BattleBalance
+## "1v1" (default duel) or "ffa4" (4-player free-for-all).
+var match_mode: String = MODE_DUEL
 
 
 func _ready() -> void:
@@ -17,6 +22,17 @@ func _ready() -> void:
 	if selected_unit_ids.is_empty():
 		selected_unit_ids = UnitRoster.DEFAULT_LOADOUT.duplicate()
 	_sanitize_loadout()
+
+
+func is_ffa() -> bool:
+	return match_mode == MODE_FFA4
+
+
+func set_match_mode(mode: String) -> void:
+	if mode == MODE_FFA4:
+		match_mode = MODE_FFA4
+	else:
+		match_mode = MODE_DUEL
 
 
 func _sanitize_loadout() -> void:

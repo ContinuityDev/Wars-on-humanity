@@ -9,6 +9,9 @@ signal selected_changed(is_selected: bool)
 @export var is_player_base: bool = true
 @export var body_width: float = 96.0
 @export var body_height: float = 128.0
+## 0 = player, 1..3 = AI teams (FFA).
+var team: int = 0
+var map_center: Vector2 = Vector2.ZERO
 
 var data: BuildingData
 var level: int = 1
@@ -24,16 +27,24 @@ var _selected: bool = false
 
 
 func setup(player_side: bool, _hp_unused: int, mid_y: float, p_data: BuildingData = null) -> void:
-	is_player_base = player_side
+	setup_team(0 if player_side else 1, Vector2(position.x, mid_y), p_data)
+
+
+func setup_team(p_team: int, world_pos: Vector2, p_data: BuildingData = null, p_center: Vector2 = Vector2.ZERO) -> void:
+	team = p_team
+	is_player_base = p_team == 0
+	map_center = p_center
 	data = p_data if p_data else (load("res://data/buildings/base.tres") as BuildingData)
 	level = 1
-	display_name = "Player Base" if player_side else "Enemy Base"
-	position.y = mid_y
+	display_name = "%s Keep" % TeamColors.team_label(p_team)
+	global_position = world_pos
 	_apply_level_stats(false)
 	_build_visuals()
 	_refresh_sprite()
-	hp_changed.connect(_on_hp_changed)
-	died.connect(_on_died)
+	if not hp_changed.is_connected(_on_hp_changed):
+		hp_changed.connect(_on_hp_changed)
+	if not died.is_connected(_on_died):
+		died.connect(_on_died)
 	_on_hp_changed(hp, max_hp)
 
 
@@ -83,7 +94,12 @@ func income_per_sec() -> float:
 
 
 func get_hit_x() -> float:
-	if is_player_base:
+	var face_right := true
+	if map_center != Vector2.ZERO:
+		face_right = map_center.x >= global_position.x
+	else:
+		face_right = is_player_base or team == 0
+	if face_right:
 		return global_position.x + body_width * 0.35
 	return global_position.x - body_width * 0.35
 
@@ -192,13 +208,12 @@ func _refresh_sprite() -> void:
 	var stats := current_stats()
 	var tex := data.get_texture(level) if data else null
 	var sc := stats.display_scale if stats else 0.36
-	var team := 0 if is_player_base else 1
 	if tex != null:
 		_sprite.texture = tex
 		_sprite.scale = Vector2(sc, sc)
 		# Bottom-center foot; flip_h keeps the draw rect (anchor stable).
 		_sprite.position = Vector2(-float(tex.get_width()) * sc * 0.5, -float(tex.get_height()) * sc)
-		_sprite.flip_h = data.should_flip_for_team(team) if data else (not is_player_base)
+		_sprite.flip_h = data.should_flip_for_team(team, global_position, map_center) if data else (not is_player_base)
 	_sprite.modulate = TeamColors.building_modulate(team)
 	var top := _sprite.position.y - 10.0
 	_hp_bar.position = Vector2(-22, top)

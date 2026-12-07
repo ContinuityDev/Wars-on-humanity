@@ -58,7 +58,13 @@ horizontal_alignment = 1
 custom_minimum_size = Vector2(280, 52)
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
-text = "Play Battle"
+text = "Play 1v1 Duel"
+
+[node name="PlayFfaButton" type="Button" parent="Center/VBox"]
+custom_minimum_size = Vector2(280, 52)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Play 4-Player FFA"
 
 [node name="LoadoutButton" type="Button" parent="Center/VBox"]
 custom_minimum_size = Vector2(280, 44)
@@ -74,5 +80,5 @@ text = "Unit Gallery"
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.62, 0.68, 0.74, 1)
-text = "Mouse-first · works in browser · destroy the red base"
+text = "1v1 lanes or 4-way free-for-all · mouse-first · browser ready"
 horizontal_alignment = 1

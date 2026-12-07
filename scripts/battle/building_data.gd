@@ -78,13 +78,15 @@ func get_texture(level: int = 1) -> Texture2D:
 	return null
 
 
-## Player (left side) faces RIGHT toward the enemy; enemy faces LEFT toward the player.
-static func desired_facing_for_team(team: int) -> Facing:
+## 1v1: player faces RIGHT, enemies LEFT. FFA: face toward map center when center is set.
+static func desired_facing_for_team(team: int, world_pos: Vector2 = Vector2.ZERO, map_center: Vector2 = Vector2.ZERO) -> Facing:
+	if map_center != Vector2.ZERO:
+		return Facing.RIGHT if map_center.x >= world_pos.x else Facing.LEFT
 	return Facing.RIGHT if team == 0 else Facing.LEFT
 
 
-func should_flip_for_team(team: int) -> bool:
-	return desired_facing_for_team(team) != native_facing
+func should_flip_for_team(team: int, world_pos: Vector2 = Vector2.ZERO, map_center: Vector2 = Vector2.ZERO) -> bool:
+	return BuildingData.desired_facing_for_team(team, world_pos, map_center) != native_facing
 
 
 func _legacy_level() -> BuildingLevelStats:

@@ -142,6 +142,12 @@ layout_mode = 2
 toggle_mode = true
 text = "Upgrades"
 
+[node name="ItemsTab" type="Button" parent="UI/BottomPanel/VBox/Tabs"]
+custom_minimum_size = Vector2(90, 26)
+layout_mode = 2
+toggle_mode = true
+text = "Items"
+
 [node name="StatusLabel" type="Label" parent="UI/BottomPanel/VBox/Tabs"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -161,6 +167,12 @@ theme_override_constants/separation = 6
 alignment = 1
 
 [node name="UpgradesRow" type="HBoxContainer" parent="UI/BottomPanel/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="ItemsRow" type="HBoxContainer" parent="UI/BottomPanel/VBox"]
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 8

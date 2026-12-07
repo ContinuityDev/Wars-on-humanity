@@ -6,6 +6,9 @@ var balance: BattleBalance
 var cell_size: float = 24.0
 var origin: Vector2 = Vector2.ZERO
 var size_cells: Vector2i = Vector2i.ZERO
+var ffa_mode: bool = false
+## Corner base world positions for FFA (team index order).
+var base_positions: Array[Vector2] = []
 
 var _blocked: Dictionary = {} ## Vector2i -> true (impassable)
 var _water: Dictionary = {} ## decorative blocked water cells
@@ -17,10 +20,11 @@ var _rng := RandomNumberGenerator.new()
 var _seed: int = 42
 
 
-func setup(p_balance: BattleBalance) -> void:
+func setup(p_balance: BattleBalance, p_ffa: bool = false) -> void:
 	balance = p_balance
+	ffa_mode = p_ffa
 	cell_size = balance.cell_size
-	_seed = balance.map_seed
+	_seed = balance.map_seed + (17 if p_ffa else 0)
 	_rng.seed = _seed
 	origin = Vector2(0.0, balance.field_top)
 	var world_w := balance.lane_width
@@ -31,9 +35,13 @@ func setup(p_balance: BattleBalance) -> void:
 	_crossings.clear()
 	_clearings.clear()
 	_lane_polylines.clear()
+	base_positions.clear()
 	if _sprite != null:
 		_sprite.queue_free()
-	_generate_organic_map()
+	if ffa_mode:
+		_generate_ffa_map()
+	else:
+		_generate_organic_map()
 	_bake_visuals()
 
 
@@ -122,6 +130,13 @@ func lane_y(lane_index: int) -> float:
 
 func lane_spawn_world(team: int, lane_index: int) -> Vector2:
 	## Point on the organic route near the team's base.
+	if ffa_mode and team >= 0 and team < base_positions.size():
+		var base_pos: Vector2 = base_positions[team]
+		var center := Vector2(balance.lane_width * 0.5, balance.field_mid_y())
+		var toward := (center - base_pos).normalized()
+		var lateral := Vector2(-toward.y, toward.x)
+		var jitter := lateral * (float(lane_index) - 1.0) * 36.0
+		return nearest_walkable_world(base_pos + toward * 90.0 + jitter)
 	if _lane_polylines.is_empty():
 		var y := lane_y(lane_index)
 		var x := balance.player_base_x + 80.0 if team == 0 else balance.enemy_base_x - 80.0
@@ -133,6 +148,68 @@ func lane_spawn_world(team: int, lane_index: int) -> Vector2:
 	var t := 0.04 if team == 0 else 0.96
 	var i := clampi(int(t * float(poly.size() - 1)), 0, poly.size() - 1)
 	return nearest_walkable_world(poly[i])
+
+
+func map_center() -> Vector2:
+	return Vector2(balance.lane_width * 0.5, balance.field_mid_y())
+
+
+func _generate_ffa_map() -> void:
+	for y in size_cells.y:
+		for x in size_cells.x:
+			_blocked[Vector2i(x, y)] = true
+
+	var w := balance.lane_width
+	var h := balance.field_bottom - balance.field_top
+	# Corners: SW player, NW blue, NE green, SE gold.
+	base_positions = [
+		Vector2(220.0, h - 220.0),
+		Vector2(220.0, 220.0),
+		Vector2(w - 220.0, 220.0),
+		Vector2(w - 220.0, h - 220.0),
+	]
+	var center := map_center()
+
+	# Neighbor ring roads + spokes to center.
+	var ring: Array[Vector2] = base_positions.duplicate()
+	ring.append(base_positions[0])
+	for i in 4:
+		var a: Vector2 = ring[i]
+		var b: Vector2 = ring[i + 1]
+		var poly := _make_connector(a, b)
+		# Slight bow toward center so roads wind.
+		for j in poly.size():
+			var t := float(j) / float(maxi(1, poly.size() - 1))
+			var bow := sin(t * PI) * 90.0
+			var mid_dir := (center - (a + b) * 0.5).normalized()
+			poly[j] = poly[j] + mid_dir * bow * 0.35
+		_lane_polylines.append(poly)
+		_carve_polyline(poly, balance.lane_path_radius * 0.95, true)
+		_crossings.append((a + b) * 0.5)
+
+	for base_pos in base_positions:
+		var spoke := _make_connector(base_pos, center)
+		_lane_polylines.append(spoke)
+		_carve_polyline(spoke, balance.lane_path_radius * 0.85, true)
+
+	# Contested center clearing + mid-edge captures.
+	_carve_disk(world_to_cell(center), 8.0)
+	_clearings.append(nearest_walkable_world(center))
+	for i in 4:
+		var a: Vector2 = base_positions[i]
+		var b: Vector2 = base_positions[(i + 1) % 4]
+		var mid := (a + b) * 0.5
+		mid = mid.lerp(center, 0.22)
+		_carve_disk(world_to_cell(mid), 5.5)
+		_clearings.append(nearest_walkable_world(mid))
+		# Near-base resource pockets
+		var pocket := a.lerp(center, 0.28)
+		_carve_disk(world_to_cell(pocket), 4.5)
+		_clearings.append(nearest_walkable_world(pocket))
+
+	for base_pos in base_positions:
+		_carve_disk(world_to_cell(base_pos), 7.5)
+		_carve_disk(world_to_cell(base_pos.lerp(center, 0.12)), 4.0)
 
 
 func clearing_points() -> Array[Vector2]:

@@ -79,6 +79,11 @@ func get_effective() -> EffectiveStats:
 	var eff := EffectiveStats.compute(stats, equipment.all_equipped())
 	if upgrade_table != null and not battle_upgrades.is_empty():
 		upgrade_table.apply(eff, battle_upgrades)
+	if has_meta("match_item_table") and has_meta("match_item_levels") and stats != null:
+		var table = get_meta("match_item_table")
+		var levels = get_meta("match_item_levels")
+		if table != null and levels is Dictionary and table.has_method("apply_to_unit"):
+			table.call("apply_to_unit", eff, levels, stats)
 	return eff
 
 
@@ -133,6 +138,10 @@ func play_anim(anim_name: String) -> void:
 func set_facing(face_right: bool) -> void:
 	_facing_right = face_right
 	sprite.flip_h = not face_right
+
+
+func is_facing_right() -> bool:
+	return _facing_right
 
 
 func toggle_facing() -> void:

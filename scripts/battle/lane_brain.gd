@@ -8,6 +8,8 @@ var team: int = Team.PLAYER
 var balance: BattleBalance
 var player_base: BattleBase
 var enemy_base: BattleBase
+## Optional list of all keeps (FFA). When set, base targeting uses nearest hostile.
+var all_bases: Array = []
 var units_root: Node2D
 var projectiles_root: Node2D
 var map: BattleMap
@@ -33,27 +35,33 @@ func configure(
 	p_enemy_base: BattleBase,
 	p_units_root: Node2D,
 	p_projectiles_root: Node2D,
-	p_map: BattleMap = null
+	p_map: BattleMap = null,
+	p_all_bases: Array = []
 ) -> void:
 	_unit = actor
 	team = p_team
 	balance = p_balance
 	player_base = p_player_base
 	enemy_base = p_enemy_base
+	all_bases = p_all_bases
 	units_root = p_units_root
 	projectiles_root = p_projectiles_root
 	map = p_map
 	_unit.battle_mode = true
 	_unit.team = team
 	_unit.add_to_group("battle_units")
+	_unit.add_to_group("battle_team_%d" % team)
 	if team == Team.PLAYER:
 		_unit.add_to_group("battle_player")
-		_unit.set_facing(true)
 	else:
 		_unit.add_to_group("battle_enemy")
-		_unit.set_facing(false)
 		if _unit.sprite:
-			_unit.sprite.modulate = TeamColors.unit_modulate(Team.ENEMY)
+			_unit.sprite.modulate = TeamColors.unit_modulate(team)
+	# Face toward map center (works for duel and FFA corner bases).
+	var face_right := team == Team.PLAYER
+	if map:
+		face_right = map.map_center().x >= _unit.global_position.x
+	_unit.set_facing(face_right)
 	_unit.died.connect(_on_died)
 	order = Order.IDLE
 
@@ -255,8 +263,9 @@ func _distance_to(target: Node2D) -> float:
 
 
 func _find_enemy_in_radius(radius: float) -> Combatant:
+	## Prefer nearby wounded / high-value units, then focus-fire targets, then buildings/bases.
 	var best: Combatant = null
-	var best_dist := radius
+	var best_score := -999999.0
 	for n in get_tree().get_nodes_in_group("battle_units"):
 		if n == _unit or not (n is CharacterActor):
 			continue
@@ -264,8 +273,11 @@ func _find_enemy_in_radius(radius: float) -> Combatant:
 		if other.is_dead or other.team == team:
 			continue
 		var d := _unit.global_position.distance_to(other.global_position)
-		if d < best_dist:
-			best_dist = d
+		if d > radius:
+			continue
+		var score := _target_score_unit(other, d)
+		if score > best_score:
+			best_score = score
 			best = other
 	for n in get_tree().get_nodes_in_group("battle_buildings"):
 		if not (n is BattleBuilding):
@@ -274,15 +286,69 @@ func _find_enemy_in_radius(radius: float) -> Combatant:
 		if b.is_dead or b.team == team:
 			continue
 		var d2 := _unit.global_position.distance_to(b.global_position)
-		if d2 < best_dist:
-			best_dist = d2
+		if d2 > radius:
+			continue
+		var score_b := 40.0 - d2 * 0.08
+		if score_b > best_score:
+			best_score = score_b
 			best = b
-	var base_target: BattleBase = enemy_base if team == Team.PLAYER else player_base
-	if base_target != null and not base_target.is_dead:
+	for base_target in _hostile_bases():
+		if base_target == null or not is_instance_valid(base_target) or base_target.is_dead:
+			continue
 		var bd := _distance_to(base_target)
-		if bd < best_dist:
+		if bd > radius * 1.35:
+			continue
+		var score_base := 25.0 - bd * 0.05
+		if score_base > best_score:
+			best_score = score_base
 			best = base_target
 	return best
+
+
+func _hostile_bases() -> Array:
+	var out: Array = []
+	if all_bases.size() > 0:
+		for b in all_bases:
+			if b is BattleBase and not (b as BattleBase).is_dead and int(b.get("team")) != team:
+				out.append(b)
+		return out
+	var base_target: BattleBase = enemy_base if team == Team.PLAYER else player_base
+	if base_target != null:
+		out.append(base_target)
+	return out
+
+
+func _target_score_unit(other: CharacterActor, dist: float) -> float:
+	var score := 100.0 - dist * 0.35
+	# Prefer wounded.
+	if other.max_hp > 0:
+		var missing := 1.0 - float(other.hp) / float(other.max_hp)
+		score += missing * 55.0
+	# Prefer high-cost / high-threat.
+	if other.stats:
+		score += float(other.stats.cost) * 0.12
+		if other.stats.is_ranged or other.stats.resolves_as_backline():
+			score += 12.0
+	# Focus-fire: allies already attacking this target.
+	var focus := 0
+	for n in get_tree().get_nodes_in_group("battle_units"):
+		if n == _unit or not (n is CharacterActor):
+			continue
+		var ally: CharacterActor = n
+		if ally.is_dead or ally.team != team:
+			continue
+		var brain := _brain_of_actor(ally)
+		if brain and brain.get("attack_target") == other:
+			focus += 1
+	score += float(focus) * 18.0
+	return score
+
+
+func _brain_of_actor(actor: CharacterActor) -> Node:
+	for c in actor.get_children():
+		if c.has_method("issue_move"):
+			return c
+	return null
 
 
 func _try_attack(target: Combatant) -> void:
@@ -326,7 +392,12 @@ func _ranged_attack(target: Combatant, use_special: bool) -> void:
 	var proj_script: Script = load("res://scripts/battle/projectile.gd")
 	var proj: Node2D = proj_script.new()
 	projectiles_root.add_child(proj)
-	var from := _unit.global_position + Vector2(12 if team == Team.PLAYER else -12, -18)
+	var face_right := true
+	if _unit.has_method("is_facing_right"):
+		face_right = bool(_unit.call("is_facing_right"))
+	else:
+		face_right = team == Team.PLAYER
+	var from := _unit.global_position + Vector2(12 if face_right else -12, -18)
 	var unit_ref := _unit
 	var special_flag := use_special
 	proj.call(

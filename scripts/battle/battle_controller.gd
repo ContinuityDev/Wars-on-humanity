@@ -24,6 +24,8 @@ const BrainScript = preload("res://scripts/battle/lane_brain.gd")
 @onready var deploy_row: HBoxContainer = $UI/BottomPanel/VBox/UnitsRow
 @onready var build_row: HBoxContainer = $UI/BottomPanel/VBox/BuildingsRow
 @onready var upgrades_row: HBoxContainer = $UI/BottomPanel/VBox/UpgradesRow
+@onready var items_tab: Button = get_node_or_null("UI/BottomPanel/VBox/Tabs/ItemsTab")
+@onready var items_row: HBoxContainer = get_node_or_null("UI/BottomPanel/VBox/ItemsRow")
 @onready var help_panel: PanelContainer = $UI/HelpPanel
 @onready var building_info: PanelContainer = $UI/BuildingInfo
 @onready var building_info_title: Label = $UI/BuildingInfo/VBox/Title
@@ -63,8 +65,19 @@ var _ghost: Node2D = null
 
 var enemy_spawn_cd: float = 2.0
 var enemy_build_cd: float = 8.0
-var enemy_money: float = 0.0
+var enemy_money: float = 0.0 ## alias of team_money[1] for 1v1 HUD/debug
 var _enemy_gold_log_cd: float = 0.0
+var ffa_mode: bool = false
+var team_count: int = 2
+var team_money: Array[float] = [0.0, 0.0]
+var team_bases: Array = [] ## BattleBase by team index
+var _ai_states: Dictionary = {} ## team -> Dictionary
+var _ai_commanders: Dictionary = {} ## team -> AiCommander
+var item_table: MatchItemTable
+var _item_levels: Dictionary = {0: {}, 1: {}, 2: {}, 3: {}}
+var _item_buttons: Dictionary = {} ## item_id -> Button
+var _item_stat_labels: Dictionary = {} ## item_id -> Label
+var _extra_base_bars: Array = [] ## HUD ProgressBars for FFA teams 2/3
 
 var rally_point: Vector2 = Vector2.ZERO
 var _selected: Array[CharacterActor] = []
@@ -92,7 +105,7 @@ var _base_selected: bool = false
 var enemy_upgrade_cd: float = 12.0
 var upgrade_table: UnitUpgradeTable
 ## team (0/1) -> unit_id -> track -> level
-var _unit_upgrade_levels: Dictionary = {0: {}, 1: {}}
+var _unit_upgrade_levels: Dictionary = {0: {}, 1: {}, 2: {}, 3: {}}
 var _upgrade_buttons: Dictionary = {} ## "unit|track" -> Button
 var _upgrade_stat_labels: Dictionary = {} ## unit_id -> Label
 var _bottom_panel_open: bool = false
@@ -120,9 +133,14 @@ const FORMATION_RANK_GAP_MULT := 1.45
 func _ready() -> void:
 	balance = GameState.balance if GameState.balance else BattleBalance.new()
 	TeamColors.apply_from_balance(balance)
+	ffa_mode = GameState.is_ffa()
+	team_count = 4 if ffa_mode else 2
 	upgrade_table = load("res://data/battle/unit_upgrade_table.tres") as UnitUpgradeTable
 	if upgrade_table == null:
 		upgrade_table = UnitUpgradeTable.new()
+	item_table = load("res://data/battle/match_item_table.tres") as MatchItemTable
+	if item_table == null:
+		item_table = MatchItemTable.new()
 	_loadout = GameState.selected_unit_ids.duplicate()
 	if _loadout.is_empty():
 		_loadout = UnitRoster.DEFAULT_LOADOUT.duplicate()
@@ -137,10 +155,17 @@ func _ready() -> void:
 	_setup_world()
 	_setup_markers()
 	_setup_ui()
-	money = float(balance.starting_money)
-	enemy_money = balance.enemy_starting_money
+	team_money.clear()
+	for _t in team_count:
+		team_money.append(float(balance.starting_money))
+	money = team_money[0]
+	enemy_money = team_money[1] if team_count > 1 else 0.0
 	enemy_spawn_cd = balance.enemy_spawn_interval_start
-	rally_point = Vector2(balance.player_base_x + balance.rally_offset_x, balance.field_mid_y())
+	_init_ai_commanders()
+	if ffa_mode and map and map.base_positions.size() > 0:
+		rally_point = map.nearest_walkable_world(map.base_positions[0].lerp(map.map_center(), 0.2))
+	else:
+		rally_point = Vector2(balance.player_base_x + balance.rally_offset_x, balance.field_mid_y())
 	_update_rally_marker()
 	result_layer.visible = false
 	select_box.visible = false
@@ -148,6 +173,21 @@ func _ready() -> void:
 	_refresh_hud()
 	if _sim_mode:
 		_run_sim()
+
+
+func _init_ai_commanders() -> void:
+	_ai_commanders.clear()
+	_ai_states.clear()
+	for t in range(1, team_count):
+		var cmd := AiCommander.new()
+		cmd.configure(self, t)
+		_ai_commanders[t] = cmd
+		_ai_states[t] = {
+			"spawn_cd": 2.0 + float(t),
+			"build_cd": 4.0 + float(t),
+			"upgrade_cd": 10.0 + float(t) * 2.0,
+			"order_cd": 1.5 + float(t) * 0.4,
+		}
 
 
 func _setup_world() -> void:
@@ -160,27 +200,46 @@ func _setup_world() -> void:
 	map.name = "BattleMap"
 	world.add_child(map)
 	world.move_child(map, 0)
-	map.setup(balance)
+	map.setup(balance, ffa_mode)
 
-	player_base = BattleBase.new()
-	player_base.name = "PlayerBase"
-	world.add_child(player_base)
-	player_base.position.x = balance.player_base_x
-	player_base.setup(true, balance.base_max_hp, balance.field_mid_y(), _base_data)
-	player_base.base_destroyed.connect(_on_player_base_destroyed)
-	player_base.level_changed.connect(_on_player_base_level)
+	team_bases.clear()
+	var center := map.map_center() if map else Vector2(balance.lane_width * 0.5, balance.field_mid_y())
+	if ffa_mode and map.base_positions.size() >= 4:
+		for t in 4:
+			var b := BattleBase.new()
+			b.name = "Base_T%d" % t
+			world.add_child(b)
+			b.setup_team(t, map.base_positions[t], _base_data, center)
+			b.base_destroyed.connect(_on_team_base_destroyed.bind(t))
+			if t == 0:
+				b.level_changed.connect(_on_player_base_level)
+				player_base = b
+			elif t == 1:
+				enemy_base = b
+			team_bases.append(b)
+	else:
+		player_base = BattleBase.new()
+		player_base.name = "PlayerBase"
+		world.add_child(player_base)
+		player_base.setup_team(0, Vector2(balance.player_base_x, balance.field_mid_y()), _base_data, center)
+		player_base.base_destroyed.connect(_on_player_base_destroyed)
+		player_base.level_changed.connect(_on_player_base_level)
 
-	enemy_base = BattleBase.new()
-	enemy_base.name = "EnemyBase"
-	world.add_child(enemy_base)
-	enemy_base.position.x = balance.enemy_base_x
-	enemy_base.setup(false, balance.base_max_hp, balance.field_mid_y(), _base_data)
-	enemy_base.base_destroyed.connect(_on_enemy_base_destroyed)
+		enemy_base = BattleBase.new()
+		enemy_base.name = "EnemyBase"
+		world.add_child(enemy_base)
+		enemy_base.setup_team(1, Vector2(balance.enemy_base_x, balance.field_mid_y()), _base_data, center)
+		enemy_base.base_destroyed.connect(_on_enemy_base_destroyed)
+		team_bases = [player_base, enemy_base]
 
 	_spawn_capture_points()
 
-	camera.position = Vector2(640, balance.field_mid_y())
-	camera.zoom = Vector2(0.75, 0.75)
+	if ffa_mode and map and map.base_positions.size() > 0:
+		camera.position = map.base_positions[0]
+		camera.zoom = Vector2(0.7, 0.7)
+	else:
+		camera.position = Vector2(640, balance.field_mid_y())
+		camera.zoom = Vector2(0.75, 0.75)
 	camera.make_current()
 	_clamp_camera()
 
@@ -241,10 +300,18 @@ func _setup_ui() -> void:
 	buildings_tab.pressed.connect(_show_buildings_tab)
 	if upgrades_tab:
 		upgrades_tab.pressed.connect(_show_upgrades_tab)
+	if items_tab == null:
+		items_tab = _ensure_tab_button("ItemsTab", "Items")
+	if items_row == null:
+		items_row = _ensure_items_row()
+	if items_tab:
+		items_tab.pressed.connect(_show_items_tab)
 	building_upgrade_btn.pressed.connect(_try_upgrade_selected)
 	_build_deploy_bar()
 	_build_build_bar()
 	_build_upgrades_bar()
+	_build_items_bar()
+	_ensure_ffa_base_hud()
 	bottom_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	help_panel.visible = false
 	building_info.visible = false
@@ -254,6 +321,7 @@ func _setup_ui() -> void:
 		p_lab.add_theme_color_override("font_color", TeamColors.player.lightened(0.25))
 	if e_lab:
 		e_lab.add_theme_color_override("font_color", TeamColors.enemy.lightened(0.2))
+		e_lab.text = "Blue Base" if ffa_mode else "Enemy Base"
 	_show_units_tab()
 	_setup_minimap()
 	# Hidden until the player selects their keep.
@@ -261,45 +329,108 @@ func _setup_ui() -> void:
 	_sync_chrome_for_selection()
 
 
+func _ensure_tab_button(node_name: String, label: String) -> Button:
+	var tabs := get_node_or_null("UI/BottomPanel/VBox/Tabs") as HBoxContainer
+	if tabs == null:
+		return null
+	var existing := tabs.get_node_or_null(node_name) as Button
+	if existing:
+		return existing
+	var btn := Button.new()
+	btn.name = node_name
+	btn.custom_minimum_size = Vector2(90, 26)
+	btn.toggle_mode = true
+	btn.text = label
+	tabs.add_child(btn)
+	tabs.move_child(btn, mini(3, tabs.get_child_count() - 1))
+	return btn
+
+
+func _ensure_items_row() -> HBoxContainer:
+	var vbox := get_node_or_null("UI/BottomPanel/VBox") as VBoxContainer
+	if vbox == null:
+		return null
+	var existing := vbox.get_node_or_null("ItemsRow") as HBoxContainer
+	if existing:
+		return existing
+	var row := HBoxContainer.new()
+	row.name = "ItemsRow"
+	row.visible = false
+	row.add_theme_constant_override("separation", 8)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_child(row)
+	return row
+
+
+func _ensure_ffa_base_hud() -> void:
+	if not ffa_mode:
+		return
+	var row := get_node_or_null("UI/TopBar/Row") as HBoxContainer
+	if row == null:
+		return
+	for t in range(2, team_count):
+		var box := VBoxContainer.new()
+		box.name = "Team%dBaseBox" % t
+		box.add_theme_constant_override("separation", 2)
+		var lab := Label.new()
+		lab.text = "%s Base" % TeamColors.team_label(t)
+		lab.add_theme_font_size_override("font_size", 11)
+		lab.add_theme_color_override("font_color", TeamColors.for_team(t).lightened(0.15))
+		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(lab)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(90, 12)
+		bar.show_percentage = false
+		bar.max_value = 1200
+		bar.value = 1200
+		box.add_child(bar)
+		row.add_child(box)
+		row.move_child(box, mini(row.get_child_count() - 1, 5 + t))
+		_extra_base_bars.append(bar)
+		_style_hp_bar(bar, TeamColors.for_team(t))
+
+
+func _set_tab_visibility(show_units: bool, show_build: bool, show_up: bool, show_items: bool) -> void:
+	deploy_row.visible = show_units
+	build_row.visible = show_build
+	if upgrades_row:
+		upgrades_row.visible = show_up
+	if items_row:
+		items_row.visible = show_items
+	units_tab.button_pressed = show_units
+	buildings_tab.button_pressed = show_build
+	if upgrades_tab:
+		upgrades_tab.button_pressed = show_up
+	if items_tab:
+		items_tab.button_pressed = show_items
+
+
 func _show_units_tab() -> void:
 	_bottom_tab = "units"
-	units_tab.button_pressed = true
-	buildings_tab.button_pressed = false
-	if upgrades_tab:
-		upgrades_tab.button_pressed = false
-	deploy_row.visible = true
-	build_row.visible = false
-	if upgrades_row:
-		upgrades_row.visible = false
+	_set_tab_visibility(true, false, false, false)
 	if _place_data:
 		_cancel_build()
 
 
 func _show_buildings_tab() -> void:
 	_bottom_tab = "buildings"
-	units_tab.button_pressed = false
-	buildings_tab.button_pressed = true
-	if upgrades_tab:
-		upgrades_tab.button_pressed = false
-	deploy_row.visible = false
-	build_row.visible = true
-	if upgrades_row:
-		upgrades_row.visible = false
+	_set_tab_visibility(false, true, false, false)
 
 
 func _show_upgrades_tab() -> void:
 	_bottom_tab = "upgrades"
-	units_tab.button_pressed = false
-	buildings_tab.button_pressed = false
-	if upgrades_tab:
-		upgrades_tab.button_pressed = true
-	deploy_row.visible = false
-	build_row.visible = false
-	if upgrades_row:
-		upgrades_row.visible = true
+	_set_tab_visibility(false, false, true, false)
 	if _place_data:
 		_cancel_build()
 	_refresh_upgrade_buttons()
+
+
+func _show_items_tab() -> void:
+	_bottom_tab = "items"
+	_set_tab_visibility(false, false, false, true)
+	if _place_data:
+		_cancel_build()
+	_refresh_item_buttons()
 
 
 func _should_show_bottom_panel() -> bool:
@@ -474,6 +605,103 @@ func _build_upgrades_bar() -> void:
 	_refresh_upgrade_buttons()
 
 
+func _build_items_bar() -> void:
+	if items_row == null or item_table == null:
+		return
+	for c in items_row.get_children():
+		c.queue_free()
+	_item_buttons.clear()
+	_item_stat_labels.clear()
+	for item_id in MatchItemTable.all_ids():
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 2)
+		cell.custom_minimum_size = Vector2(148, 0)
+		var title := Label.new()
+		title.text = MatchItemTable.display_name(item_id)
+		title.add_theme_font_size_override("font_size", 12)
+		cell.add_child(title)
+		var desc := Label.new()
+		desc.text = MatchItemTable.description(item_id)
+		desc.add_theme_font_size_override("font_size", 10)
+		desc.add_theme_color_override("font_color", Color(0.75, 0.8, 0.86))
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cell.add_child(desc)
+		var stats_lbl := Label.new()
+		stats_lbl.add_theme_font_size_override("font_size", 10)
+		stats_lbl.add_theme_color_override("font_color", Color(0.85, 0.9, 0.7))
+		cell.add_child(stats_lbl)
+		_item_stat_labels[item_id] = stats_lbl
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(148, 28)
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.pressed.connect(_try_buy_match_item.bind(item_id))
+		cell.add_child(btn)
+		_item_buttons[item_id] = btn
+		items_row.add_child(cell)
+	_refresh_item_buttons()
+
+
+func _try_buy_match_item(item_id: String) -> void:
+	if match_over or paused:
+		return
+	_buy_match_item(0, item_id, false)
+
+
+func _buy_match_item(team: int, item_id: String, ai: bool) -> bool:
+	if item_table == null:
+		return false
+	if not _item_levels.has(team):
+		_item_levels[team] = {}
+	var levels: Dictionary = _item_levels[team]
+	var lv := int(levels.get(item_id, 0))
+	var cost := item_table.cost_to_upgrade(lv)
+	if cost < 0:
+		return false
+	if team_gold(team) < float(cost):
+		return false
+	spend_team_gold(team, float(cost))
+	levels[item_id] = lv + 1
+	_item_levels[team] = levels
+	_apply_items_to_living(team)
+	if team == 0:
+		_refresh_item_buttons()
+	_refresh_hud()
+	return true
+
+
+func _apply_items_to_living(team: int) -> void:
+	for n in get_tree().get_nodes_in_group("battle_units"):
+		if n is CharacterActor and not (n as CharacterActor).is_dead and (n as CharacterActor).team == team:
+			_apply_match_items_to_actor(n, team)
+
+
+func _refresh_item_buttons() -> void:
+	if item_table == null:
+		return
+	var levels: Dictionary = _item_levels.get(0, {})
+	for item_id in _item_buttons.keys():
+		var btn: Button = _item_buttons[item_id]
+		var lv := int(levels.get(item_id, 0))
+		var cost := item_table.cost_to_upgrade(lv)
+		if cost < 0:
+			btn.text = "Lv%d · MAX" % lv
+			btn.disabled = true
+		else:
+			btn.text = "Lv%d → %d · %dg" % [lv, lv + 1, cost]
+			btn.disabled = money < float(cost) or match_over
+		btn.tooltip_text = "%s\nNow: %s\nNext: %s" % [
+			MatchItemTable.description(item_id),
+			item_table.bonus_text(item_id, lv),
+			item_table.next_bonus_text(item_id, lv),
+		]
+		if _item_stat_labels.has(item_id):
+			var lbl: Label = _item_stat_labels[item_id]
+			lbl.text = "Now %s\nNext %s" % [
+				item_table.bonus_text(item_id, lv),
+				item_table.next_bonus_text(item_id, lv),
+			]
+
+
 func _build_build_bar() -> void:
 	for c in build_row.get_children():
 		c.queue_free()
@@ -506,16 +734,23 @@ func _process(delta: float) -> void:
 	match_time += delta
 	wave_index = 1 + int(match_time / 30.0)
 
-	# Flat keep income + mines/captures. No gold cap.
-	var income := balance.base_income_per_sec + _owned_income(0)
-	money += income * delta
-
-	enemy_money += (balance.base_income_per_sec + _owned_income(1)) * delta
+	# Flat keep income + mines/captures/items. No gold cap. Mirror across teams.
+	for t in team_count:
+		if t >= team_bases.size():
+			continue
+		var base_n: BattleBase = team_bases[t]
+		if base_n == null or not is_instance_valid(base_n) or base_n.is_dead:
+			continue
+		var inc := balance.base_income_per_sec + _owned_income(t) + _tithe_income(t)
+		team_money[t] = float(team_money[t]) + inc * delta
+	money = team_money[0]
+	if team_count > 1:
+		enemy_money = team_money[1]
 
 	for unit_id in _deploy_cds.keys():
 		_deploy_cds[unit_id] = maxf(0.0, float(_deploy_cds[unit_id]) - delta)
 
-	_tick_enemy(delta)
+	_tick_all_ai(delta)
 	_refresh_hud()
 	_update_deploy_button_states()
 	_update_minimap()
@@ -591,151 +826,314 @@ func _clamp_camera() -> void:
 	)
 
 
-func _tick_enemy(delta: float) -> void:
-	var minutes := match_time / 60.0
+func _tick_all_ai(delta: float) -> void:
 	_enemy_gold_log_cd -= delta
 	if _enemy_gold_log_cd <= 0.0:
 		_enemy_gold_log_cd = 5.0
-		print(
-			"enemy_econ t=%.1f gold=%d income=+%.1f/s units=%d"
-			% [match_time, int(enemy_money), balance.base_income_per_sec + _owned_income(1), _count_team(1)]
-		)
-	var interval := maxf(
-		balance.enemy_spawn_interval_min,
-		balance.enemy_spawn_interval_start - balance.enemy_interval_shrink_per_min * minutes
-	)
-	enemy_spawn_cd -= delta
-	if enemy_spawn_cd <= 0.0:
-		enemy_spawn_cd = interval
-		_enemy_try_spawn()
-
-	enemy_build_cd -= delta
-	if enemy_build_cd <= 0.0:
-		enemy_build_cd = randf_range(7.0, 12.0)
-		_enemy_try_build()
-
-	enemy_upgrade_cd -= delta
-	if enemy_upgrade_cd <= 0.0:
-		enemy_upgrade_cd = randf_range(10.0, 16.0)
-		if randf() < balance.enemy_unit_upgrade_chance:
-			_enemy_try_unit_upgrade()
-		else:
-			_enemy_try_upgrade()
-
-	# Send idle-ish waves: occasionally order nearby enemy units toward player captures/base
-	if Engine.get_process_frames() % 90 == 0:
-		_enemy_push_orders()
+		for t in range(1, team_count):
+			print(
+				"ai_econ team=%d t=%.1f gold=%d income=+%.1f/s units=%d"
+				% [t, match_time, int(team_gold(t)), balance.base_income_per_sec + _owned_income(t) + _tithe_income(t), _count_team(t)]
+			)
+	for t in range(1, team_count):
+		if t >= team_bases.size():
+			continue
+		var b: BattleBase = team_bases[t]
+		if b == null or not is_instance_valid(b) or b.is_dead:
+			continue
+		var cmd: AiCommander = _ai_commanders.get(t)
+		var st: Dictionary = _ai_states.get(t, {})
+		if cmd:
+			cmd.tick(delta, st)
+			_ai_states[t] = st
+	if team_count > 1:
+		enemy_money = team_money[1]
+	money = team_money[0]
 
 
-func _enemy_try_spawn() -> void:
-	if _count_team(1) >= balance.max_enemy_units_alive:
+func team_gold(team: int) -> float:
+	if team < 0 or team >= team_money.size():
+		return 0.0
+	return float(team_money[team])
+
+
+func spend_team_gold(team: int, amount: float) -> void:
+	if team < 0 or team >= team_money.size():
 		return
+	team_money[team] = maxf(0.0, float(team_money[team]) - amount)
+	if team == 0:
+		money = team_money[0]
+	elif team == 1:
+		enemy_money = team_money[1]
+
+
+func _tithe_income(team: int) -> float:
+	if item_table == null:
+		return 0.0
+	var levels: Dictionary = _item_levels.get(team, {})
+	return item_table.tithe_income(levels)
+
+
+func _item_levels_for(team: int) -> Dictionary:
+	return (_item_levels.get(team, {}) as Dictionary).duplicate()
+
+
+func ai_try_spawn(team: int, minutes: float) -> bool:
+	if _count_team(team) >= balance.max_enemy_units_alive:
+		return false
+	var gold := team_gold(team)
 	var candidates: Array[Dictionary] = []
 	for id in UnitRoster.all_ids():
 		var stats := UnitRoster.load_stats(id)
 		if stats == null:
 			continue
-		if match_time < balance.enemy_prefer_cheap_until_sec and stats.cost > 100:
+		if minutes < 1.4 and stats.cost > 75:
 			continue
-		# Spend the same gold pool as buildings/upgrades — no free budget.
-		if stats.cost <= int(enemy_money):
+		if minutes < 2.5 and stats.cost > 125:
+			continue
+		if float(stats.cost) <= gold:
 			candidates.append({"id": id, "cost": stats.cost})
 	if candidates.is_empty():
-		return
+		return false
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.cost) < int(b.cost))
 	var pick: Dictionary = candidates[mini(candidates.size() - 1, randi() % mini(3, candidates.size()))]
 	var lane := randi() % maxi(1, balance.lane_count)
-	if _spawn_unit(str(pick.id), 1, [], lane):
-		enemy_money -= float(pick.cost)
-		_refresh_hud()
+	if _spawn_unit(str(pick.id), team, [], lane):
+		spend_team_gold(team, float(pick.cost))
+		return true
+	return false
 
 
-func _enemy_try_build() -> void:
-	if _buildings_data.is_empty():
-		return
-	# Prefer mine then tower near owned points / base
-	var wants: Array[String] = ["gold_mine", "arrow_tower", "wall", "barracks"]
-	for id in wants:
-		var data := BuildingCatalog.by_id(id)
-		if data == null or enemy_money < float(data.cost):
-			continue
-		var pos := _enemy_build_site(data)
-		if pos == Vector2.INF:
-			continue
-		if _place_building(data, 1, pos):
-			enemy_money -= float(data.cost)
-			return
+func ai_try_build(team: int, building_id: String) -> bool:
+	var data := BuildingCatalog.by_id(building_id)
+	if data == null or team_gold(team) < float(data.cost):
+		return false
+	var pos := _ai_build_site(team, data)
+	if pos == Vector2.INF:
+		return false
+	if _place_building(data, team, pos):
+		spend_team_gold(team, float(data.cost))
+		return true
+	return false
 
 
-func _enemy_try_upgrade() -> void:
-	# Upgrade base first if affordable, else a random owned building
-	if enemy_base and enemy_base.can_upgrade():
-		var cost := enemy_base.next_upgrade_cost()
-		if cost > 0 and enemy_money >= float(cost):
-			if enemy_base.start_upgrade():
-				enemy_money -= float(cost)
-				return
+func ai_try_structure_upgrade(team: int) -> bool:
+	if team < team_bases.size():
+		var base_n: BattleBase = team_bases[team]
+		if base_n and base_n.can_upgrade():
+			var cost := base_n.next_upgrade_cost()
+			if cost > 0 and team_gold(team) >= float(cost) and base_n.start_upgrade():
+				spend_team_gold(team, float(cost))
+				return true
 	var candidates: Array[BattleBuilding] = []
-	for n in get_tree().get_nodes_in_group("battle_enemy_buildings"):
+	for n in get_tree().get_nodes_in_group("battle_buildings"):
 		if n is BattleBuilding:
 			var b: BattleBuilding = n
-			if b.can_upgrade() and enemy_money >= float(b.next_upgrade_cost()):
+			if b.team == team and b.can_upgrade() and team_gold(team) >= float(b.next_upgrade_cost()):
 				candidates.append(b)
 	if candidates.is_empty():
-		return
+		return false
 	var pick: BattleBuilding = candidates[randi() % candidates.size()]
 	var c := pick.next_upgrade_cost()
 	if pick.start_upgrade():
-		enemy_money -= float(c)
+		spend_team_gold(team, float(c))
+		return true
+	return false
 
 
-func _enemy_try_unit_upgrade() -> void:
-	## Spend gold on a cheap unit-type upgrade when affordable.
+func ai_try_unit_upgrade(team: int) -> bool:
 	var options: Array[Dictionary] = []
 	for id in UnitRoster.all_ids():
 		var stats := UnitRoster.load_stats(id)
 		if stats == null:
 			continue
 		for track in UnitUpgradeTable.tracks_for(stats):
-			var lv := _upgrade_level(1, id, track)
+			var lv := _upgrade_level(team, id, track)
 			var cost := upgrade_table.cost_to_upgrade(lv, track)
-			if cost > 0 and enemy_money >= float(cost):
-				options.append({"id": id, "track": track, "cost": cost, "lv": lv})
+			if cost > 0 and team_gold(team) >= float(cost):
+				options.append({"id": id, "track": track, "cost": cost})
 	if options.is_empty():
-		return
+		return false
 	options.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.cost) < int(b.cost))
 	var pick: Dictionary = options[randi() % mini(4, options.size())]
-	_buy_unit_upgrade(1, str(pick.id), str(pick.track), true)
+	return _buy_unit_upgrade(team, str(pick.id), str(pick.track), true)
 
 
-func _enemy_build_site(data: BuildingData) -> Vector2:
-	var anchors: Array[Vector2] = [Vector2(balance.enemy_base_x - 120.0, balance.field_mid_y())]
+func ai_try_item_upgrade(team: int) -> bool:
+	if item_table == null:
+		return false
+	var levels: Dictionary = _item_levels.get(team, {})
+	var options: Array[Dictionary] = []
+	for id in MatchItemTable.all_ids():
+		var lv := int(levels.get(id, 0))
+		var cost := item_table.cost_to_upgrade(lv)
+		if cost > 0 and team_gold(team) >= float(cost):
+			options.append({"id": id, "cost": cost, "lv": lv})
+	if options.is_empty():
+		return false
+	options.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.cost) < int(b.cost))
+	var pick: Dictionary = options[randi() % mini(3, options.size())]
+	return _buy_match_item(team, str(pick.id), true)
+
+
+func _ai_build_site(team: int, data: BuildingData) -> Vector2:
+	var anchors: Array[Vector2] = []
+	if team < team_bases.size() and team_bases[team]:
+		anchors.append((team_bases[team] as BattleBase).global_position)
 	for cp in _capture_points:
-		if cp is CapturePoint and (cp as CapturePoint).owner_team == 1:
+		if cp is CapturePoint and (cp as CapturePoint).owner_team == team:
 			anchors.append((cp as CapturePoint).global_position)
 	anchors.shuffle()
 	for a in anchors:
-		for _try in 12:
-			var offset := Vector2(randf_range(-data.place_radius, -40.0), randf_range(-60, 60))
-			var p := a + offset
-			if _can_place(data, p, 1):
+		for _try in 14:
+			var outward := Vector2.RIGHT
+			if map:
+				outward = (map.map_center() - a).normalized()
+			var side := Vector2(-outward.y, outward.x)
+			var p := a + outward * randf_range(50.0, data.place_radius * 0.7) + side * randf_range(-70.0, 70.0)
+			if _can_place(data, p, team):
 				return p
 	return Vector2.INF
 
 
-func _enemy_push_orders() -> void:
-	# Units without attack target: attack-move toward a player point or base
-	var dest := Vector2(balance.player_base_x + 100.0, balance.field_mid_y())
+func ai_building_count(team: int, building_id: String) -> int:
+	var n := 0
+	for node in get_tree().get_nodes_in_group("battle_buildings"):
+		if node is BattleBuilding:
+			var b: BattleBuilding = node
+			if not b.is_dead and b.team == team and b.data and b.data.building_id == building_id:
+				n += 1
+	return n
+
+
+func ai_unit_count(team: int) -> int:
+	return _count_team(team)
+
+
+func ai_army_power(team: int) -> float:
+	var power := 0.0
+	for n in get_tree().get_nodes_in_group("battle_units"):
+		if n is CharacterActor:
+			var u: CharacterActor = n
+			if u.is_dead or u.team != team:
+				continue
+			power += float(u.stats.cost if u.stats else 40)
+			power += float(u.hp) * 0.15
+	return power
+
+
+func ai_biggest_threat(team: int) -> Dictionary:
+	var best := {"power": 0.0, "pos": Vector2.ZERO, "team": -1}
+	for t in team_count:
+		if t == team:
+			continue
+		if t < team_bases.size() and (team_bases[t] == null or not is_instance_valid(team_bases[t]) or team_bases[t].is_dead):
+			continue
+		var p := ai_army_power(t)
+		if p >= float(best.power):
+			best.power = p
+			best.team = t
+			best.pos = ai_base_pos(t)
+			# Prefer centroid of that army if any.
+			var c := Vector2.ZERO
+			var n := 0
+			for u in get_tree().get_nodes_in_group("battle_units"):
+				if u is CharacterActor and not (u as CharacterActor).is_dead and (u as CharacterActor).team == t:
+					c += (u as CharacterActor).global_position
+					n += 1
+			if n > 0:
+				best.pos = c / float(n)
+	return best
+
+
+func ai_base_threatened(team: int) -> bool:
+	var home := ai_base_pos(team)
+	for n in get_tree().get_nodes_in_group("battle_units"):
+		if n is CharacterActor:
+			var u: CharacterActor = n
+			if u.is_dead or u.team == team:
+				continue
+			if u.global_position.distance_to(home) < 260.0:
+				return true
+	return false
+
+
+func ai_base_pos(team: int) -> Vector2:
+	if team < team_bases.size() and team_bases[team] and is_instance_valid(team_bases[team]):
+		return (team_bases[team] as BattleBase).global_position
+	return Vector2(balance.lane_width * 0.5, balance.field_mid_y())
+
+
+func ai_rally_point(team: int) -> Vector2:
+	var home := ai_base_pos(team)
+	var center := map.map_center() if map else Vector2(balance.lane_width * 0.5, balance.field_mid_y())
+	var p := home.lerp(center, 0.18)
+	return map.nearest_walkable_world(p) if map else p
+
+
+func ai_best_capture_target(team: int) -> Vector2:
+	var best: Vector2 = ai_rally_point(team)
+	var best_d := 999999.0
+	var home := ai_base_pos(team)
 	for cp in _capture_points:
-		if cp is CapturePoint and (cp as CapturePoint).owner_team != 1:
-			dest = (cp as CapturePoint).global_position
-			break
-	for u in get_tree().get_nodes_in_group("battle_enemy"):
-		if not (u is CharacterActor) or (u as CharacterActor).is_dead:
+		if cp is CapturePoint:
+			var p: CapturePoint = cp
+			if p.owner_team == team:
+				continue
+			var d := home.distance_to(p.global_position)
+			if d < best_d:
+				best_d = d
+				best = p.global_position
+	return best
+
+
+func ai_nearest_enemy_base_pos(team: int) -> Vector2:
+	var home := ai_base_pos(team)
+	var best := home
+	var best_d := 999999.0
+	for t in team_count:
+		if t == team:
+			continue
+		if t >= team_bases.size():
+			continue
+		var b: BattleBase = team_bases[t]
+		if b == null or not is_instance_valid(b) or b.is_dead:
+			continue
+		var d := home.distance_to(b.global_position)
+		if d < best_d:
+			best_d = d
+			best = b.global_position
+	return best
+
+
+func ai_idle_units(team: int) -> Array:
+	var out: Array = []
+	for n in get_tree().get_nodes_in_group("battle_units"):
+		if not (n is CharacterActor):
+			continue
+		var u: CharacterActor = n
+		if u.is_dead or u.team != team:
 			continue
 		var brain := _brain_of(u)
-		if brain and int(brain.get("order")) == 0:  # IDLE
-			brain.call("issue_attack_move", dest + Vector2(0, randf_range(-40, 40)))
+		if brain and int(brain.get("order")) == 0:
+			out.append(u)
+	return out
+
+
+func ai_order_group(units: Array, kind: String, dest: Vector2) -> void:
+	for u in units:
+		if not (u is CharacterActor):
+			continue
+		var brain := _brain_of(u)
+		if brain == null:
+			continue
+		var jitter := dest + Vector2(randf_range(-28, 28), randf_range(-28, 28))
+		if map:
+			jitter = map.nearest_walkable_world(jitter)
+		if kind == "attack_move":
+			brain.call("issue_attack_move", jitter)
+		else:
+			brain.call("issue_move", jitter)
 
 
 func _try_deploy(unit_id: String) -> void:
@@ -746,12 +1144,12 @@ func _try_deploy(unit_id: String) -> void:
 		return
 	if float(_deploy_cds.get(unit_id, 0.0)) > 0.0:
 		return
-	if money < float(stats.cost):
+	if team_gold(0) < float(stats.cost):
 		return
 	if _count_team(0) >= balance.max_player_units_alive:
 		return
 	if _spawn_unit(unit_id, 0, GameState.get_equipment(unit_id), -1):
-		money -= float(stats.cost)
+		spend_team_gold(0, float(stats.cost))
 		_deploy_cds[unit_id] = balance.deploy_cooldown_for(stats.cost) * _barracks_cd_mult(0)
 		_refresh_hud()
 
@@ -781,14 +1179,10 @@ func _buy_unit_upgrade(team: int, unit_id: String, track: String, use_enemy_mone
 	var cost := upgrade_table.cost_to_upgrade(lv, track)
 	if cost < 0:
 		return false
-	if use_enemy_money:
-		if enemy_money < float(cost):
-			return false
-		enemy_money -= float(cost)
-	else:
-		if money < float(cost):
-			return false
-		money -= float(cost)
+	var payer := team if use_enemy_money or team != 0 else 0
+	if team_gold(payer) < float(cost):
+		return false
+	spend_team_gold(payer, float(cost))
 	if not _unit_upgrade_levels.has(team):
 		_unit_upgrade_levels[team] = {}
 	var by_unit: Dictionary = _unit_upgrade_levels[team]
@@ -892,6 +1286,7 @@ func _spawn_unit(unit_id: String, team: int, gear: Array, lane_override: int) ->
 	actor.team = team
 	actor.scale = Vector2(balance.unit_scale, balance.unit_scale)
 	actor.set_battle_upgrades(_upgrade_levels_for(team, unit_id), upgrade_table)
+	_apply_match_items_to_actor(actor, team)
 	for item in gear:
 		if item is ItemData:
 			actor.equip_item(item)
@@ -902,7 +1297,7 @@ func _spawn_unit(unit_id: String, team: int, gear: Array, lane_override: int) ->
 		spawn = map.lane_spawn_world(team, lane)
 	spawn.y += randf_range(-balance.unit_spawn_y_jitter, balance.unit_spawn_y_jitter)
 	# Prefer spawn at owned forward capture if any (player)
-	if team == 0:
+	if team == 0 and not ffa_mode:
 		var forward: CapturePoint = null
 		for cp in _capture_points:
 			if cp is CapturePoint and (cp as CapturePoint).owner_team == 0:
@@ -928,19 +1323,34 @@ func _spawn_unit(unit_id: String, team: int, gear: Array, lane_override: int) ->
 
 	var brain: Node = BrainScript.new()
 	actor.add_child(brain)
-	brain.call("configure", actor, team, balance, player_base, enemy_base, units_root, projectiles_root, map)
+	brain.call("configure", actor, team, balance, player_base, enemy_base, units_root, projectiles_root, map, team_bases)
 
 	if team == 0:
 		brain.call("issue_attack_move", rally_point)
 	else:
-		var dest := Vector2(balance.player_base_x + 80.0, actor.position.y)
-		if map:
-			dest = map.nearest_walkable_world(dest)
+		var dest := ai_rally_point(team)
 		brain.call("issue_attack_move", dest)
 
 	if not actor.died.is_connected(_on_unit_died.bind(actor, team)):
 		actor.died.connect(_on_unit_died.bind(actor, team))
 	return true
+
+
+func _apply_match_items_to_actor(actor: CharacterActor, team: int) -> void:
+	if actor == null or actor.stats == null or item_table == null:
+		return
+	actor.set_meta("match_item_table", item_table)
+	actor.set_meta("match_item_levels", _item_levels_for(team))
+	if team < team_bases.size() and team_bases[team] and is_instance_valid(team_bases[team]):
+		actor.set_meta("match_item_keep_pos", (team_bases[team] as BattleBase).global_position)
+	# Refresh vitals so Plate Armor HP/DEF apply immediately.
+	var ratio := 1.0 if actor.max_hp <= 0 else float(actor.hp) / float(actor.max_hp)
+	var eff := actor.get_effective()
+	actor.max_hp = eff.max_hp
+	actor.defence = eff.defence
+	actor.special_defence = eff.special_defence
+	if not actor.is_dead:
+		actor.hp = clampi(int(round(float(actor.max_hp) * ratio)), 1, actor.max_hp)
 
 
 func _on_unit_died(actor: CharacterActor, team: int) -> void:
@@ -949,10 +1359,20 @@ func _on_unit_died(actor: CharacterActor, team: int) -> void:
 	if actor == null or actor.stats == null:
 		return
 	var bounty := float(balance.bounty_for(actor.stats.cost))
-	if team == 1:
-		money += bounty
-	elif team == 0:
-		enemy_money += bounty
+	# Killer bounty: distribute to every other living team evenly? Prefer nearest rival.
+	# Simple: player gets bounty for any AI kill; AI killer teams get bounty for player kills.
+	if team != 0:
+		spend_team_gold(0, -bounty) # credit player
+	else:
+		# Give bounty to a random living AI (or team 1 in duel).
+		var recipients: Array[int] = []
+		for t in range(1, team_count):
+			if t < team_bases.size() and team_bases[t] and is_instance_valid(team_bases[t]) and not team_bases[t].is_dead:
+				recipients.append(t)
+		if recipients.is_empty():
+			return
+		var r: int = recipients[randi() % recipients.size()]
+		spend_team_gold(r, -bounty)
 
 
 func _count_team(team: int) -> int:
@@ -989,7 +1409,8 @@ func _arm_build(data: BuildingData) -> void:
 		spr.centered = false
 		spr.scale = Vector2(sc, sc)
 		spr.position = Vector2(-float(tex.get_width()) * sc * 0.5, -float(tex.get_height()) * sc)
-		spr.flip_h = data.should_flip_for_team(0)
+		var center := map.map_center() if map else Vector2.ZERO
+		spr.flip_h = data.should_flip_for_team(0, Vector2.ZERO, center)
 		spr.modulate = Color(1, 1, 1, 0.55)
 		spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		_ghost.add_child(spr)
@@ -1105,11 +1526,19 @@ func _toggle_pause() -> void:
 func _refresh_hud() -> void:
 	if player_base:
 		economy_level = player_base.level
+	money = team_money[0] if team_money.size() > 0 else money
+	if team_money.size() > 1:
+		enemy_money = team_money[1]
 	money_label.text = "Gold %d" % int(money)
-	var income := balance.base_income_per_sec + _owned_income(0)
+	var income := balance.base_income_per_sec + _owned_income(0) + _tithe_income(0)
 	income_label.text = "Keep +%.0f/s" % income
 	if enemy_gold_label:
-		enemy_gold_label.text = "E-Gold %d" % int(enemy_money)
+		if ffa_mode:
+			enemy_gold_label.text = "AI gold %d/%d/%d" % [
+				int(team_gold(1)), int(team_gold(2)), int(team_gold(3))
+			]
+		else:
+			enemy_gold_label.text = "E-Gold %d" % int(enemy_money)
 	wave_label.text = "Wave %d · %d:%02d" % [wave_index, int(match_time) / 60, int(match_time) % 60]
 	if player_base:
 		player_base_hp.max_value = player_base.max_hp
@@ -1119,6 +1548,16 @@ func _refresh_hud() -> void:
 		enemy_base_hp.max_value = enemy_base.max_hp
 		enemy_base_hp.value = enemy_base.hp
 		_style_hp_bar(enemy_base_hp, TeamColors.enemy)
+	for i in _extra_base_bars.size():
+		var t := i + 2
+		var bar: ProgressBar = _extra_base_bars[i]
+		if t < team_bases.size() and team_bases[t] and is_instance_valid(team_bases[t]):
+			var b: BattleBase = team_bases[t]
+			bar.max_value = b.max_hp
+			bar.value = 0 if b.is_dead else b.hp
+			bar.visible = true
+		else:
+			bar.visible = false
 	var flags := ""
 	if _attack_move_armed:
 		flags = "Attack-move armed"
@@ -1908,11 +2347,31 @@ func _zoom_camera(delta_zoom: float) -> void:
 
 
 func _on_player_base_destroyed() -> void:
-	_end_match(false)
+	if ffa_mode:
+		_on_team_base_destroyed(0)
+	else:
+		_end_match(false)
 
 
 func _on_enemy_base_destroyed() -> void:
-	_end_match(true)
+	if ffa_mode:
+		_on_team_base_destroyed(1)
+	else:
+		_end_match(true)
+
+
+func _on_team_base_destroyed(team: int) -> void:
+	if match_over:
+		return
+	var alive: Array[int] = []
+	for t in team_count:
+		if t >= team_bases.size():
+			continue
+		var b: BattleBase = team_bases[t]
+		if b and is_instance_valid(b) and not b.is_dead:
+			alive.append(t)
+	if alive.size() <= 1:
+		_end_match(alive.size() == 1 and alive[0] == 0)
 
 
 func _end_match(player_won: bool) -> void:
@@ -1954,7 +2413,7 @@ func _run_sim() -> void:
 				path_ok += 1
 	var spawned := 0
 	for unit_id in _loadout:
-		money += 200.0
+		spend_team_gold(0, -200.0)
 		_try_deploy(unit_id)
 		spawned += 1
 		await get_tree().create_timer(0.1).timeout
@@ -1963,15 +2422,15 @@ func _run_sim() -> void:
 	var mine := BuildingCatalog.by_id("gold_mine")
 	var wall := BuildingCatalog.by_id("wall")
 	if tower:
-		money += 400.0
+		spend_team_gold(0, -400.0)
 		_place_building(tower, 0, Vector2(balance.player_base_x + 150.0, balance.lane_y(1)))
 	if mine:
-		money += 400.0
+		spend_team_gold(0, -400.0)
 		_place_building(mine, 0, Vector2(balance.player_base_x + 150.0, balance.lane_y(0)))
 	if wall:
-		money += 200.0
+		spend_team_gold(0, -200.0)
 		_place_building(wall, 0, Vector2(balance.player_base_x + 220.0, balance.lane_y(1)))
-	money += 800.0
+	spend_team_gold(0, -800.0)
 	# Buy a couple unit upgrades so the system is exercised
 	if _loadout.size() > 0:
 		_buy_unit_upgrade(0, str(_loadout[0]), UnitUpgradeTable.TRACK_HP, false)
@@ -1991,13 +2450,16 @@ func _run_sim() -> void:
 	if _capture_points.size() > 0:
 		_order_attack_move((_capture_points[0] as CapturePoint).global_position)
 	# Enemy uses the same earned-gold economy (no free budget). Seed enough to exercise AI.
-	enemy_money = 280.0
+	if team_money.size() > 1:
+		team_money[1] = 280.0
+		enemy_money = 280.0
 	for _i in 5:
-		_enemy_try_spawn()
+		ai_try_spawn(1, 1.0)
 		await get_tree().create_timer(0.08).timeout
-	_enemy_try_build()
-	_enemy_try_upgrade()
-	_enemy_try_unit_upgrade()
+	ai_try_build(1, "gold_mine")
+	ai_try_structure_upgrade(1)
+	ai_try_unit_upgrade(1)
+	ai_try_item_upgrade(1)
 
 	# Force a close unit-vs-unit engagement to guard the offense_stat crash.
 	var combat_ok := false

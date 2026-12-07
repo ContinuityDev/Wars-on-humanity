@@ -1,12 +1,10 @@
 class_name CapturePoint
 extends Area2D
-## Flag + owner ring + progress arc. Label only while capturing / on hover.
+## Flag + owner ring + progress arc. Supports 2+ teams (dominant presence captures).
 
 signal owner_changed(point: CapturePoint, new_owner: int)
 
 const OWNER_NONE := -1
-const OWNER_PLAYER := 0
-const OWNER_ENEMY := 1
 
 @export var capture_radius: float = 48.0
 @export var capture_time: float = 4.0
@@ -14,7 +12,9 @@ const OWNER_ENEMY := 1
 
 var point_id: String = ""
 var owner_team: int = OWNER_NONE
+## 0..1 progress toward capturing `contest_team` (or holding current owner).
 var progress: float = 0.0
+var contest_team: int = OWNER_NONE
 
 var _ring: Polygon2D
 var _arc: Line2D
@@ -64,7 +64,6 @@ func _build_visuals() -> void:
 	_label.visible = false
 	add_child(_label)
 
-	# Hover area
 	var cs := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
 	circle.radius = capture_radius
@@ -77,8 +76,7 @@ func _build_visuals() -> void:
 
 func _process(delta: float) -> void:
 	_pulse += delta
-	var players := 0
-	var enemies := 0
+	var counts: Dictionary = {} ## team -> count
 	for n in get_tree().get_nodes_in_group("battle_units"):
 		if not (n is CharacterActor):
 			continue
@@ -87,83 +85,91 @@ func _process(delta: float) -> void:
 			continue
 		if global_position.distance_to(u.global_position) > capture_radius:
 			continue
-		if u.team == 0:
-			players += 1
-		else:
-			enemies += 1
+		counts[u.team] = int(counts.get(u.team, 0)) + 1
 
-	var contested := players > 0 and enemies > 0
+	var dominant := OWNER_NONE
+	var best_n := 0
+	var second_n := 0
+	for team in counts.keys():
+		var n: int = int(counts[team])
+		if n > best_n:
+			second_n = best_n
+			best_n = n
+			dominant = int(team)
+		elif n > second_n:
+			second_n = n
+	var contested: bool = best_n > 0 and second_n > 0 and best_n == second_n
+	if best_n > 0 and second_n > 0 and best_n == second_n:
+		dominant = OWNER_NONE
+
 	var rate := 0.0
-	if not contested:
-		if players > 0:
+	if not contested and dominant != OWNER_NONE:
+		if contest_team != dominant:
+			# Switching contestant decays prior progress quickly.
+			progress = maxf(0.0, progress - delta / maxf(0.5, capture_time * 0.35))
+			if progress <= 0.02:
+				contest_team = dominant
+				progress = 0.0
+		else:
 			rate = 1.0 / capture_time
-		elif enemies > 0:
-			rate = -1.0 / capture_time
-		elif owner_team == OWNER_NONE:
-			if progress > 0.0:
-				rate = -0.25 / capture_time
-			elif progress < 0.0:
-				rate = 0.25 / capture_time
+	elif owner_team == OWNER_NONE and dominant == OWNER_NONE:
+		progress = maxf(0.0, progress - delta * 0.25 / capture_time)
+		if progress <= 0.02:
+			contest_team = OWNER_NONE
+			progress = 0.0
+	elif contested:
+		rate = 0.0
 
-	progress = clampf(progress + rate * delta, -1.0, 1.0)
+	progress = clampf(progress + rate * delta, 0.0, 1.0)
 	var prev := owner_team
-	if progress >= 1.0:
-		owner_team = OWNER_PLAYER
-	elif progress <= -1.0:
-		owner_team = OWNER_ENEMY
-	elif absf(progress) < 0.04 and players == 0 and enemies == 0:
+	if progress >= 1.0 and contest_team != OWNER_NONE:
+		owner_team = contest_team
+	elif best_n == 0 and second_n == 0 and owner_team == OWNER_NONE and progress < 0.04:
 		owner_team = OWNER_NONE
 		progress = 0.0
+		contest_team = OWNER_NONE
 	if owner_team != prev:
 		owner_changed.emit(self, owner_team)
 	_refresh_visual()
 
 
 func _refresh_visual() -> void:
-	var col := Color(0.82, 0.85, 0.88, 0.22)
-	var capturing := absf(progress) > 0.04 and owner_team == OWNER_NONE
-	if owner_team == OWNER_PLAYER:
-		col = TeamColors.soft(OWNER_PLAYER, 0.38)
-	elif owner_team == OWNER_ENEMY:
-		col = TeamColors.soft(OWNER_ENEMY, 0.38)
-	elif progress > 0.04:
-		col = TeamColors.soft(OWNER_PLAYER, 0.28)
-	elif progress < -0.04:
-		col = TeamColors.soft(OWNER_ENEMY, 0.28)
-	_ring.color = col
-	_update_arc(absf(progress), col.lightened(0.2))
-	if _flag:
-		_flag.modulate = Color(1, 1, 1) if owner_team == OWNER_NONE else col.lightened(0.4)
-	var show_label := _hovered or capturing
-	_label.visible = show_label
-	if show_label:
-		var name := "Neutral"
-		if owner_team == OWNER_PLAYER:
-			name = "Allied"
-		elif owner_team == OWNER_ENEMY:
-			name = "Enemy"
-		elif progress > 0.04:
-			name = "Capturing"
-		elif progress < -0.04:
-			name = "Contested"
-		_label.text = "%s %d%%" % [name, int(round(absf(progress) * 100.0))]
-		_label.add_theme_color_override("font_color", col.lightened(0.4))
+	var owned := owner_team != OWNER_NONE
+	if owned:
+		_ring.color = TeamColors.soft(owner_team, 0.28 + 0.04 * sin(_pulse * 3.0))
+	elif contest_team != OWNER_NONE:
+		_ring.color = TeamColors.soft(contest_team, 0.16)
+	else:
+		_ring.color = Color(0.85, 0.88, 0.9, 0.18)
 
-
-func _update_arc(t: float, color: Color) -> void:
 	_arc.clear_points()
-	if t <= 0.02:
-		return
-	_arc.default_color = color
-	var pts := int(lerpf(4, 36, t))
-	for i in pts + 1:
-		var a := -PI * 0.5 + TAU * t * float(i) / float(maxi(1, pts))
-		_arc.add_point(Vector2(cos(a), sin(a)) * (capture_radius - 2.0))
+	var show_prog := progress > 0.02 and (contest_team != OWNER_NONE or owned)
+	if show_prog:
+		var col := TeamColors.for_team(contest_team if contest_team != OWNER_NONE else owner_team)
+		_arc.default_color = TeamColors.with_alpha(col.lightened(0.15), 0.95)
+		var segs := 28
+		var ang := progress * TAU
+		for i in segs + 1:
+			var a := -PI * 0.5 + ang * (float(i) / float(segs))
+			_arc.add_point(Vector2(cos(a), sin(a)) * (capture_radius - 2.0))
+
+	var capturing := progress > 0.05 and contest_team != OWNER_NONE and contest_team != owner_team
+	_label.visible = _hovered or capturing
+	if _label.visible:
+		if owned:
+			_label.text = TeamColors.team_label(owner_team)
+			_label.add_theme_color_override("font_color", TeamColors.for_team(owner_team).lightened(0.2))
+		elif contest_team != OWNER_NONE:
+			_label.text = "Capturing…"
+			_label.add_theme_color_override("font_color", TeamColors.for_team(contest_team).lightened(0.15))
+		else:
+			_label.text = "Neutral"
+			_label.add_theme_color_override("font_color", Color(0.85, 0.88, 0.9))
 
 
-func _circle_poly(radius: float, pts: int) -> PackedVector2Array:
-	var poly := PackedVector2Array()
-	for i in pts:
-		var a := TAU * float(i) / float(pts)
-		poly.append(Vector2(cos(a), sin(a)) * radius)
-	return poly
+func _circle_poly(radius: float, segments: int) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in segments:
+		var a := TAU * float(i) / float(segments)
+		pts.append(Vector2(cos(a), sin(a)) * radius)
+	return pts

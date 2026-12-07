@@ -77,6 +77,7 @@ static func basic_attack(attacker: Node, target: Combatant, eff: EffectiveStats)
 		if bonus > 0.0:
 			mult += bonus
 			notes = "first-hit basic"
+	mult *= _banner_mult(attacker)
 
 	var atk := float(_offense_stat(eff, target, attacker))
 	var dmg := DamageFormula.physical_damage(atk, target.get_defence(), mult)
@@ -128,8 +129,30 @@ static func self_test_offense_routing() -> bool:
 
 
 static func _deal(attacker: Node, target: Combatant, eff: EffectiveStats, dmg: int, is_special: bool) -> int:
+	dmg = maxi(1, int(round(float(dmg) * _banner_mult(attacker))))
 	target.take_damage(dmg, is_special, attacker)
 	return dmg
+
+
+## Banner of War: bonus damage while fighting near own keep.
+static func _banner_mult(attacker: Node) -> float:
+	if attacker == null:
+		return 1.0
+	if not attacker.has_meta("match_item_table") or not attacker.has_meta("match_item_levels"):
+		return 1.0
+	var table = attacker.get_meta("match_item_table")
+	var levels = attacker.get_meta("match_item_levels")
+	if table == null or not (levels is Dictionary) or not table.has_method("banner_damage_mult"):
+		return 1.0
+	var mult: float = float(table.call("banner_damage_mult", levels))
+	if mult <= 1.001:
+		return 1.0
+	if not attacker.has_meta("match_item_keep_pos"):
+		return 1.0
+	var keep: Vector2 = attacker.get_meta("match_item_keep_pos")
+	if attacker is Node2D and (attacker as Node2D).global_position.distance_to(keep) > 300.0:
+		return 1.0
+	return mult
 
 
 static func _allies_of(attacker: Node) -> Array:

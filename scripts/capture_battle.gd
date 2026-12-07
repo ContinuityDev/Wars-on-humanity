@@ -122,34 +122,26 @@ func _run() -> void:
 		if is_instance_valid(n):
 			n.queue_free()
 	await process_frame
-	battle.set("enemy_money", 0.0)
-	battle.set("money", 0.0)
+	battle.call("spend_team_gold", 0, float(battle.call("team_gold", 0))) # zero player
+	battle.call("spend_team_gold", 1, float(battle.call("team_gold", 1))) # zero enemy
 	battle.set("match_time", 0.0)
-	battle.set("enemy_spawn_cd", 0.1)
-	battle.set("enemy_build_cd", 8.0)
-	battle.set("enemy_upgrade_cd", 12.0)
 	battle.set("paused", false)
 	battle.call("_clear_selection")
 	battle.call("_clear_building_selection")
 	battle.call("_sync_chrome_for_selection")
-	# Fast-forward ~30s of enemy economy (0.5s steps).
+	# Fast-forward ~30s of enemy economy (0.5s steps) through the real AI tick.
 	for _i in 60:
 		var dt := 0.5
 		battle.set("match_time", float(battle.get("match_time")) + dt)
-		battle.set(
-			"enemy_money",
-			float(battle.get("enemy_money")) + (balance.base_income_per_sec + float(battle.call("_owned_income", 1))) * dt
-		)
-		battle.set(
-			"money",
-			float(battle.get("money")) + (balance.base_income_per_sec + float(battle.call("_owned_income", 0))) * dt
-		)
-		battle.call("_tick_enemy", dt)
+		for t in 2:
+			var inc: float = balance.base_income_per_sec + float(battle.call("_owned_income", t)) + float(battle.call("_tithe_income", t))
+			battle.call("spend_team_gold", t, -inc * dt)
+		battle.call("_tick_all_ai", dt)
 		battle.call("_refresh_hud")
 		await process_frame
 	battle.set("paused", true)
 	battle.call("_refresh_hud")
-	var e_gold: float = float(battle.get("enemy_money"))
+	var e_gold: float = float(battle.call("team_gold", 1))
 	var e_units: int = int(battle.call("_count_team", 1))
 	var t: float = float(battle.get("match_time"))
 	print("enemy_30s gold=%.1f units=%d time=%.1f" % [e_gold, e_units, t])

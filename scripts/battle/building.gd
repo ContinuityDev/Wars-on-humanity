@@ -221,7 +221,10 @@ func _refresh_sprite() -> void:
 		_sprite.scale = Vector2(sc, sc)
 		# Bottom-center foot anchor; flip_h mirrors inside the same draw rect (no shift).
 		_sprite.position = Vector2(-float(tex.get_width()) * sc * 0.5, -float(tex.get_height()) * sc)
-		_sprite.flip_h = data.should_flip_for_team(team) if data else false
+		var center := Vector2.ZERO
+		if map and map.has_method("map_center"):
+			center = map.map_center()
+		_sprite.flip_h = data.should_flip_for_team(team, global_position, center) if data else false
 		_sprite.visible = true
 	else:
 		_sprite.visible = false
