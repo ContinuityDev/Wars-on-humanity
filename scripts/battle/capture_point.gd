@@ -83,6 +83,8 @@ func _process(delta: float) -> void:
 		nearby = map_n.call("spatial_query", global_position, capture_radius)
 	else:
 		nearby = get_tree().get_nodes_in_group("battle_units")
+	var strength: Dictionary = {} ## team -> weighted presence
+	var scout_boost: Dictionary = {} ## team -> true if a scout is present
 	for n in nearby:
 		if not (n is CharacterActor):
 			continue
@@ -92,20 +94,25 @@ func _process(delta: float) -> void:
 		if global_position.distance_squared_to(u.global_position) > capture_radius * capture_radius:
 			continue
 		counts[u.team] = int(counts.get(u.team, 0)) + 1
+		var w := 1.0
+		if u.stats != null and ("scout" in u.stats.tags or u.stats.unit_id == "goblin_wolf_rider"):
+			w = 1.85
+			scout_boost[u.team] = true
+		strength[u.team] = float(strength.get(u.team, 0.0)) + w
 
 	var dominant := OWNER_NONE
-	var best_n := 0
-	var second_n := 0
-	for team in counts.keys():
-		var n: int = int(counts[team])
+	var best_n := 0.0
+	var second_n := 0.0
+	for team in strength.keys():
+		var n: float = float(strength[team])
 		if n > best_n:
 			second_n = best_n
 			best_n = n
 			dominant = int(team)
 		elif n > second_n:
 			second_n = n
-	var contested: bool = best_n > 0 and second_n > 0 and best_n == second_n
-	if best_n > 0 and second_n > 0 and best_n == second_n:
+	var contested: bool = best_n > 0.0 and second_n > 0.0 and is_equal_approx(best_n, second_n)
+	if contested:
 		dominant = OWNER_NONE
 
 	var rate := 0.0
@@ -118,6 +125,10 @@ func _process(delta: float) -> void:
 				progress = 0.0
 		else:
 			rate = 1.0 / capture_time
+			# Wolf riders / scouts grab points faster to kick-start income.
+			if bool(scout_boost.get(dominant, false)):
+				rate *= 1.55
+			rate *= clampf(0.85 + best_n * 0.12, 0.85, 1.8)
 	elif owner_team == OWNER_NONE and dominant == OWNER_NONE:
 		progress = maxf(0.0, progress - delta * 0.25 / capture_time)
 		if progress <= 0.02:

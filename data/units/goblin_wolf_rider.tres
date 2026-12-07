@@ -8,26 +8,26 @@ script = ExtResource("2")
 ability_id = "wolf_pounce"
 display_name = "Wolf Pounce"
 description = "Mounted leap strike."
-cooldown = 5.0
+cooldown = 6.5
 power = 0.0
 params = {
-"damage_mult": 1.5
+"damage_mult": 1.25
 }
 
 [resource]
 script = ExtResource("1")
 unit_id = "goblin_wolf_rider"
 display_name = "Goblin Wolf Rider"
-max_hp = 110
-speed = 101.5
-attack_cooldown = 0.65
-cost = 40
+max_hp = 48
+speed = 138.0
+attack_cooldown = 0.85
+cost = 9
 supply_cost = 1
-attack = 19
-building_damage = 12
-defence = 5
-special_defence = 5
+attack = 7
+building_damage = 3
+defence = 2
+special_defence = 2
 is_ranged = false
-range_px = 49.3
-tags = PackedStringArray("mounted")
+range_px = 42.0
+tags = PackedStringArray("mounted", "scout")
 special = SubResource("SpecialAbility_wolf_pounce")

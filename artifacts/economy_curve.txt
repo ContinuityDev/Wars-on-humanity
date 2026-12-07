@@ -1,0 +1,13 @@
+BEFORE (0449997 / pre-rework typical AI):
+  0m  ~5.0/s   (keep only)
+  2m  ~12/s    (keep 5 + capture ~3.5 + mine L1 4)
+  5m  ~20/s    (keep + 2 captures + mine L2 6.5)
+  10m ~30+/s   (mines upgraded + more captures + tithe)
+
+AFTER (b5080eb+ economy rework, AI vs AI measured):
+  0m  2.00/s
+  2m  3.50/s
+  5m  3.50/s
+  10m 4.45/s avg (player 5.40 / enemy 3.50)
+
+Keep 2/s; mine L1 +1.5 (cost 95); capture +1.25; tithe +0.4/level.

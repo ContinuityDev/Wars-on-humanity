@@ -28,8 +28,8 @@ extends Resource
 @export_group("Economy")
 ## Start broke — flat keep income + mines/captures snowball. No gold cap.
 @export var starting_money: int = 0
-## Flat keep income (does not scale with base upgrades).
-@export var base_income_per_sec: float = 5.0
+## Flat keep income (does not scale with base upgrades). Slow early game.
+@export var base_income_per_sec: float = 2.0
 @export var starting_max_money: int = 0
 @export var income_mult_by_level: PackedFloat32Array = PackedFloat32Array([1.0, 1.0, 1.0, 1.0, 1.0])
 @export var max_money_by_level: PackedInt32Array = PackedInt32Array([0, 0, 0, 0, 0])

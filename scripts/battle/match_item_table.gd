@@ -12,8 +12,8 @@ const ITEM_BANNER := "banner_of_war"
 const ITEM_TITHE := "tithe_ledger"
 
 @export var max_level: int = 5
-@export var base_cost: int = 35
-@export var cost_growth: float = 1.45
+@export var base_cost: int = 55
+@export var cost_growth: float = 1.65
 
 
 static func all_ids() -> PackedStringArray:
@@ -92,7 +92,7 @@ func bonus_text(item_id: String, level: int) -> String:
 		ITEM_BANNER:
 			return "+%.0f%% dmg near keep" % (5.0 * float(level))
 		ITEM_TITHE:
-			return "+%.1f gold/s" % (1.5 * float(level))
+			return "+%.1f gold/s" % (0.4 * float(level))
 		_:
 			return ""
 
@@ -130,7 +130,7 @@ func apply_to_unit(eff: EffectiveStats, levels: Dictionary, stats: UnitStats) ->
 
 
 func tithe_income(levels: Dictionary) -> float:
-	return 1.5 * float(int(levels.get(ITEM_TITHE, 0)))
+	return 0.4 * float(int(levels.get(ITEM_TITHE, 0)))
 
 
 func banner_damage_mult(levels: Dictionary) -> float:

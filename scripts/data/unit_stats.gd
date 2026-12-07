@@ -64,13 +64,13 @@ func resolved_supply_cost() -> int:
 static func supply_for_gold_cost(gold_cost: int) -> int:
 	if gold_cost <= 40:
 		return 1
-	if gold_cost <= 75:
+	if gold_cost <= 80:
 		return 2
-	if gold_cost <= 110:
+	if gold_cost <= 125:
 		return 3
-	if gold_cost <= 140:
+	if gold_cost <= 160:
 		return 4
-	if gold_cost <= 170:
+	if gold_cost <= 195:
 		return 5
 	return 6
 

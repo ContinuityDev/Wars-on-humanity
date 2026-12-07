@@ -279,7 +279,8 @@ func _spawn_capture_points() -> void:
 			pos = map.nearest_walkable_world(pos)
 		var cp := CapturePoint.new()
 		world.add_child(cp)
-		cp.setup("cp_%d" % i, pos, 52.0, 4.0, 3.5)
+		# Slower income ramp: longer captures, smaller payout.
+		cp.setup("cp_%d" % i, pos, 52.0, 5.5, 1.25)
 		_capture_points.append(cp)
 
 
@@ -468,7 +469,10 @@ func _show_items_tab() -> void:
 
 
 func _should_show_bottom_panel() -> bool:
-	return _base_selected or _place_data != null
+	# Hide Units/Buildings panel while the placement ghost is active.
+	if _place_data != null:
+		return false
+	return _base_selected or _selected_building != null
 
 
 func _sync_chrome_for_selection() -> void:
@@ -521,6 +525,8 @@ func _layout_minimap_and_building_info() -> void:
 		minimap_panel.offset_top = MINIMAP_OPEN_TOP if panel_up else MINIMAP_CLOSED_TOP
 		minimap_panel.offset_bottom = MINIMAP_OPEN_BOTTOM if panel_up else MINIMAP_CLOSED_BOTTOM
 	if building_info:
+		if _place_data != null:
+			building_info.visible = false
 		# Sit above the bottom panel when it's open; near the bottom edge when closed.
 		building_info.offset_top = BUILDING_INFO_OPEN_TOP if panel_up else BUILDING_INFO_CLOSED_TOP
 		building_info.offset_bottom = BUILDING_INFO_OPEN_BOTTOM if panel_up else BUILDING_INFO_CLOSED_BOTTOM
@@ -933,6 +939,22 @@ func ai_try_spawn(team: int, minutes: float) -> bool:
 	var supply_left := team_supply_remaining(team)
 	if supply_left <= 0:
 		return false
+	var wolf_n := _count_unit_id(team, "goblin_wolf_rider")
+	var mines := ai_building_count(team, "gold_mine")
+	# Early opener: a few wolf riders only. Do not buy other units until the first mine is down.
+	if mines < 1:
+		if minutes < 1.3 and wolf_n < 3:
+			var wolf_stats := UnitRoster.load_stats("goblin_wolf_rider")
+			if (
+				wolf_stats
+				and float(wolf_stats.cost) <= gold
+				and wolf_stats.resolved_supply_cost() <= supply_left
+			):
+				var lane_w := randi() % maxi(1, balance.lane_count)
+				if _spawn_unit("goblin_wolf_rider", team, [], lane_w):
+					spend_team_gold(team, float(wolf_stats.cost))
+					return true
+		return false
 	var candidates: Array[Dictionary] = []
 	for id in UnitRoster.all_ids():
 		var stats := UnitRoster.load_stats(id)
@@ -941,27 +963,38 @@ func ai_try_spawn(team: int, minutes: float) -> bool:
 		var supply := stats.resolved_supply_cost()
 		if supply > supply_left:
 			continue
-		# Prefer quality once mid-game / when gold allows; still allow cheap openers early.
-		if minutes < 1.0 and stats.cost > 80:
+		# After the scout phase, almost never buy more wolves.
+		if id == "goblin_wolf_rider":
 			continue
-		if minutes < 2.0 and stats.cost > 140:
+		if minutes < 1.5 and stats.cost > 55:
+			continue
+		if minutes < 2.5 and stats.cost > 125:
+			continue
+		if minutes < 4.0 and stats.cost > 175:
 			continue
 		if float(stats.cost) <= gold:
 			candidates.append({"id": id, "cost": stats.cost, "supply": supply})
 	if candidates.is_empty():
 		return false
-	# Quality bias: sort expensive-first, pick among top few affordable.
+	# Quality bias once past the wolf opener.
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.cost) > int(b.cost))
-	var pool_n := 3 if minutes < 1.5 else 4
-	# Early on, sometimes take a mid pick instead of only the most expensive.
-	if minutes < 1.2 and candidates.size() > 2 and randf() < 0.35:
-		pool_n = mini(candidates.size(), 5)
+	var pool_n := 2 if minutes < 2.5 else 4
 	var pick: Dictionary = candidates[mini(candidates.size() - 1, randi() % mini(pool_n, candidates.size()))]
 	var lane := randi() % maxi(1, balance.lane_count)
 	if _spawn_unit(str(pick.id), team, [], lane):
 		spend_team_gold(team, float(pick.cost))
 		return true
 	return false
+
+
+func _count_unit_id(team: int, unit_id: String) -> int:
+	var n := 0
+	for u in get_tree().get_nodes_in_group("battle_units"):
+		if u is CharacterActor and not (u as CharacterActor).is_dead and int(u.get("team")) == team:
+			var actor: CharacterActor = u
+			if actor.stats and actor.stats.unit_id == unit_id:
+				n += 1
+	return n
 
 
 func ai_try_build(team: int, building_id: String) -> bool:
@@ -1501,16 +1534,16 @@ func _count_team(team: int) -> int:
 func _arm_build(data: BuildingData) -> void:
 	if money < float(data.cost):
 		return
-	_show_buildings_tab()
-	# Clear other-building selection but keep the keep selected so the panel stays up.
+	# Clear other-building selection but keep the keep selected for restore after place/cancel.
 	if _selected_building and is_instance_valid(_selected_building):
 		_selected_building.set_selected(false)
 	_selected_building = null
-	if not _base_selected and player_base:
+	if player_base:
 		_base_selected = true
 		player_base.set_selected(true)
 	_place_data = data
 	_attack_move_armed = false
+	_pure_move_armed = false
 	if _ghost:
 		_ghost.queue_free()
 	_ghost = Node2D.new()
@@ -1535,16 +1568,25 @@ func _arm_build(data: BuildingData) -> void:
 		g.position = Vector2(-18, -30)
 		g.color = Color(0.4, 0.9, 0.5, 0.4)
 		_ghost.add_child(g)
-	_refresh_building_info()
+	# Hide bottom panel + base info while ghost placement is active.
+	if building_info:
+		building_info.visible = false
 	_sync_chrome_for_selection()
 	_refresh_hud()
 
 
 func _cancel_build() -> void:
+	var was_placing := _place_data != null
 	_place_data = null
 	if _ghost:
 		_ghost.queue_free()
 		_ghost = null
+	if was_placing:
+		# Restore Buildings tab with the keep still selected.
+		if player_base:
+			_base_selected = true
+			player_base.set_selected(true)
+		_show_buildings_tab()
 	_sync_chrome_for_selection()
 	_refresh_hud()
 
@@ -1572,6 +1614,8 @@ func _can_place(data: BuildingData, world_pos: Vector2, team: int) -> bool:
 	# Must be near base or owned capture
 	var ok_anchor := false
 	var base_pos := Vector2(balance.player_base_x if team == 0 else balance.enemy_base_x, balance.field_mid_y())
+	if team < team_bases.size() and team_bases[team] and is_instance_valid(team_bases[team]):
+		base_pos = (team_bases[team] as BattleBase).global_position
 	if data.place_near_base and world_pos.distance_to(base_pos) <= data.place_radius + 40.0:
 		ok_anchor = true
 	if data.place_near_capture:
@@ -2011,6 +2055,9 @@ func _clear_building_selection() -> void:
 
 func _refresh_building_info() -> void:
 	if building_info == null:
+		return
+	if _place_data != null:
+		building_info.visible = false
 		return
 	var show := false
 	var title := ""
