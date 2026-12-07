@@ -42,10 +42,13 @@ extends Resource
 @export var deploy_cooldown_mult: float = 1.15
 @export var min_deploy_cooldown: float = 1.5
 @export var max_deploy_cooldown: float = 8.0
-@export var max_player_units_alive: int = 24
-@export var max_enemy_units_alive: int = 26
+@export var max_player_units_alive: int = 20
+@export var max_enemy_units_alive: int = 20
 @export var loadout_size: int = 8
 @export var rally_offset_x: float = 110.0
+## Soft army size: each unit spends supply. Barracks levels raise the cap.
+@export var base_supply_cap: int = 20
+@export var barracks_supply_bonus: int = 2
 
 @export_group("Enemy AI")
 ## Legacy unused — enemy spends `enemy_money` only (same economy as player).

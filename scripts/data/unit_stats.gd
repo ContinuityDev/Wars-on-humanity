@@ -16,6 +16,8 @@ extends Resource
 @export var attack_cooldown: float = 1.0
 ## Deploy cost (gold/mana) to spawn this unit.
 @export var cost: int = 100
+## Population/supply cost (1 cheap → 6 heavy). 0 = derive from gold cost.
+@export var supply_cost: int = 0
 
 @export_group("Offense / Defence")
 @export var attack: int = 15
@@ -50,6 +52,27 @@ func resolves_as_backline() -> bool:
 		if tag == "caster" or tag == "healer":
 			return true
 	return range_px >= AUTO_BACKLINE_RANGE_PX
+
+
+## Supply used when this unit is alive. Scales with gold power tier.
+func resolved_supply_cost() -> int:
+	if supply_cost > 0:
+		return supply_cost
+	return supply_for_gold_cost(cost)
+
+
+static func supply_for_gold_cost(gold_cost: int) -> int:
+	if gold_cost <= 40:
+		return 1
+	if gold_cost <= 75:
+		return 2
+	if gold_cost <= 110:
+		return 3
+	if gold_cost <= 140:
+		return 4
+	if gold_cost <= 170:
+		return 5
+	return 6
 
 
 ## Suggested deploy cost from base stats (before role tuning).

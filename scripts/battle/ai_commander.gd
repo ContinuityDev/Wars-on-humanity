@@ -61,12 +61,12 @@ func _develop(state: Dictionary, minutes: float) -> void:
 		else:
 			controller.call("ai_try_structure_upgrade", team)
 
-	# 3) Spawn — thrift early, open wallet later; never spend below a reserve for mines early.
+	# 3) Spawn — slower cadence; prefer quality (handled in ai_try_spawn). Keep gold for upgrades/items.
 	if float(state.get("spawn_cd", 0.0)) <= 0.0:
-		var interval := 5.2 - minutes * 0.35
-		interval = clampf(interval, 2.2, 5.5)
+		var interval := 6.5 - minutes * 0.25
+		interval = clampf(interval, 3.2, 7.0)
 		state["spawn_cd"] = interval
-		var reserve := 40.0 if minutes < 1.5 else 15.0
+		var reserve := 55.0 if minutes < 2.0 else 30.0
 		if _gold() > reserve:
 			controller.call("ai_try_spawn", team, minutes)
 

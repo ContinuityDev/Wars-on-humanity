@@ -77,13 +77,19 @@ func _build_visuals() -> void:
 func _process(delta: float) -> void:
 	_pulse += delta
 	var counts: Dictionary = {} ## team -> count
-	for n in get_tree().get_nodes_in_group("battle_units"):
+	var nearby: Array = []
+	var map_n := get_parent().get_node_or_null("BattleMap")
+	if map_n != null and map_n.has_method("spatial_query"):
+		nearby = map_n.call("spatial_query", global_position, capture_radius)
+	else:
+		nearby = get_tree().get_nodes_in_group("battle_units")
+	for n in nearby:
 		if not (n is CharacterActor):
 			continue
 		var u: CharacterActor = n
 		if u.is_dead:
 			continue
-		if global_position.distance_to(u.global_position) > capture_radius:
+		if global_position.distance_squared_to(u.global_position) > capture_radius * capture_radius:
 			continue
 		counts[u.team] = int(counts.get(u.team, 0)) + 1
 

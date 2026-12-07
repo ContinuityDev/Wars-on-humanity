@@ -258,15 +258,18 @@ LMB empty — deselect / close panels
 Shift + click/box — add
 Double-click — select type
 Ctrl+A — select all
-RMB click — move / attack
+RMB enemy — focused attack (ignore others until dead)
+RMB ground — attack-move (engage along the way)
+Alt/Ctrl+RMB — pure move (no engage)
 RMB drag — pan camera
 MMB drag — pan camera
 Minimap drag — pan camera
-A then click — attack-move
+A then click — attack-move (same as ground RMB)
+M then click — pure move
 H — hold
 U — upgrade selected building / base
 1–8 — deploy
-Click base — Units / Buildings / Upgrades
+Click base — Units / Buildings / Upgrades / Items
 Click building — upgrade panel
 Esc — deselect / cancel
 WASD / edge — pan

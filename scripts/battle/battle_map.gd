@@ -18,6 +18,9 @@ var _lane_polylines: Array = [] ## Array of PackedVector2Array (world)
 var _sprite: Sprite2D
 var _rng := RandomNumberGenerator.new()
 var _seed: int = 42
+var _spatial := BattleSpatialHash.new()
+var _path_cache: Dictionary = {} ## String -> PackedVector2Array
+var _path_cache_budget: int = 256
 
 
 func setup(p_balance: BattleBalance, p_ffa: bool = false) -> void:
@@ -36,6 +39,8 @@ func setup(p_balance: BattleBalance, p_ffa: bool = false) -> void:
 	_clearings.clear()
 	_lane_polylines.clear()
 	base_positions.clear()
+	_path_cache.clear()
+	_spatial.cell_size = maxf(48.0, cell_size * 2.5)
 	if _sprite != null:
 		_sprite.queue_free()
 	if ffa_mode:
@@ -43,6 +48,15 @@ func setup(p_balance: BattleBalance, p_ffa: bool = false) -> void:
 	else:
 		_generate_organic_map()
 	_bake_visuals()
+
+
+func spatial_query(pos: Vector2, radius: float) -> Array:
+	_spatial.ensure_built(get_tree())
+	return _spatial.query_radius(pos, radius)
+
+
+func invalidate_paths() -> void:
+	_path_cache.clear()
 
 
 func world_to_cell(pos: Vector2) -> Vector2i:
@@ -77,6 +91,7 @@ func set_blocked_rect(world_pos: Vector2, footprint: Vector2i, blocked: bool) ->
 				_blocked[c] = true
 			else:
 				_blocked.erase(c)
+	invalidate_paths()
 
 
 func find_path(from_world: Vector2, to_world: Vector2) -> PackedVector2Array:
@@ -85,6 +100,13 @@ func find_path(from_world: Vector2, to_world: Vector2) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	if a == b:
 		out.append(to_world if is_world_walkable(to_world) else cell_to_world_center(b))
+		return out
+	var cache_key := "%d:%d>%d:%d" % [a.x, a.y, b.x, b.y]
+	if _path_cache.has(cache_key):
+		var cached: PackedVector2Array = _path_cache[cache_key]
+		out = cached.duplicate()
+		if is_world_walkable(to_world) and out.size() > 0:
+			out[out.size() - 1] = to_world
 		return out
 	var came: Dictionary = {}
 	var q: Array[Vector2i] = []
@@ -119,6 +141,9 @@ func find_path(from_world: Vector2, to_world: Vector2) -> PackedVector2Array:
 	walk.reverse()
 	for c in walk:
 		out.append(cell_to_world_center(c))
+	if _path_cache.size() >= _path_cache_budget:
+		_path_cache.clear()
+	_path_cache[cache_key] = out.duplicate()
 	if is_world_walkable(to_world) and out.size() > 0:
 		out[out.size() - 1] = to_world
 	return out

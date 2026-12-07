@@ -92,12 +92,24 @@ var _right_panning: bool = false
 var _right_press_screen: Vector2 = Vector2.ZERO
 var _right_last_screen: Vector2 = Vector2.ZERO
 var _attack_move_armed: bool = false
+var _pure_move_armed: bool = false
 var _last_click_ms: int = 0
 var _last_click_unit: CharacterActor = null
 var _move_marker: Node2D
 var _rally_marker: Node2D
+var _focus_marker: Node2D
+var _focus_target: Combatant = null
 var _sim_mode: bool = false
 var _minimap_dots: Node2D
+var combat_pool: CombatPool = CombatPool.new()
+var _supply_label: Label = null
+var _hud_dirty: bool = true
+var _hud_money_shown: int = -1
+var _hud_supply_shown: String = ""
+var _minimap_cd: float = 0.0
+var _deploy_ui_cd: float = 0.0
+var _income_cache: Dictionary = {} ## team -> float
+var _income_cache_cd: float = 0.0
 var _bottom_tab: String = "units"
 var _base_data: BuildingData
 var _selected_building: BattleBuilding = null
@@ -275,6 +287,7 @@ func _setup_markers() -> void:
 	_move_marker = _make_marker(TeamColors.with_alpha(TeamColors.selection, 0.85))
 	_rally_marker = _make_marker(TeamColors.with_alpha(TeamColors.player, 0.75))
 	_rally_marker.scale = Vector2(0.85, 0.85)
+	_focus_marker = _make_focus_marker()
 
 
 func _make_marker(color: Color) -> Node2D:
@@ -287,6 +300,27 @@ func _make_marker(color: Color) -> Node2D:
 		Vector2(4, 4), Vector2(-4, 4),
 	])
 	m.add_child(ring)
+	m.visible = false
+	return m
+
+
+func _make_focus_marker() -> Node2D:
+	var m := Node2D.new()
+	m.name = "FocusMarker"
+	fx_root.add_child(m)
+	var ring := Polygon2D.new()
+	ring.color = Color(1.0, 0.35, 0.2, 0.55)
+	ring.polygon = PackedVector2Array([
+		Vector2(-18, -18), Vector2(-10, -22), Vector2(10, -22), Vector2(18, -18),
+		Vector2(22, -10), Vector2(22, 10), Vector2(18, 18), Vector2(10, 22),
+		Vector2(-10, 22), Vector2(-18, 18), Vector2(-22, 10), Vector2(-22, -10),
+	])
+	m.add_child(ring)
+	var cross := Line2D.new()
+	cross.width = 2.0
+	cross.default_color = Color(1.0, 0.85, 0.35, 0.95)
+	cross.points = PackedVector2Array([Vector2(-14, 0), Vector2(14, 0), Vector2(0, 0), Vector2(0, -14), Vector2(0, 14)])
+	m.add_child(cross)
 	m.visible = false
 	return m
 
@@ -540,7 +574,7 @@ func _build_deploy_bar() -> void:
 		var portrait := UnitRoster.portrait_for(unit_id)
 		if portrait:
 			btn.icon = portrait
-		btn.text = "%d [%d]" % [stats.cost, (i % 9) + 1]
+		btn.text = "%dg · %dsup [%d]" % [stats.cost, stats.resolved_supply_cost(), (i % 9) + 1]
 		btn.pressed.connect(_try_deploy.bind(unit_id))
 		cell.add_child(btn)
 		_deploy_buttons[unit_id] = btn
@@ -725,14 +759,22 @@ func _build_build_bar() -> void:
 func _process(delta: float) -> void:
 	_update_camera(delta)
 	_update_ghost()
+	_update_focus_marker()
 	if match_over:
 		return
 	if paused:
-		_refresh_hud()
+		if _hud_dirty:
+			_refresh_hud()
+			_hud_dirty = false
 		return
 
 	match_time += delta
 	wave_index = 1 + int(match_time / 30.0)
+
+	_income_cache_cd -= delta
+	if _income_cache_cd <= 0.0:
+		_income_cache_cd = 0.35
+		_income_cache.clear()
 
 	# Flat keep income + mines/captures/items. No gold cap. Mirror across teams.
 	for t in team_count:
@@ -752,13 +794,21 @@ func _process(delta: float) -> void:
 
 	_tick_all_ai(delta)
 	_refresh_hud()
-	_update_deploy_button_states()
-	_update_minimap()
+	_deploy_ui_cd -= delta
+	if _deploy_ui_cd <= 0.0:
+		_deploy_ui_cd = 0.2
+		_update_deploy_button_states()
+	_minimap_cd -= delta
+	if _minimap_cd <= 0.0:
+		_minimap_cd = 0.12
+		_update_minimap()
 	_prune_selection()
 
 
 func _owned_income(team: int) -> float:
 	## Mines + captures only. Keep flat income is added separately (does not scale).
+	if _income_cache.has(team):
+		return float(_income_cache[team])
 	var total := 0.0
 	for cp in _capture_points:
 		if cp is CapturePoint and (cp as CapturePoint).owner_team == team:
@@ -770,6 +820,7 @@ func _owned_income(team: int) -> float:
 				var st := b.current_stats()
 				if st:
 					total += st.income_per_sec
+	_income_cache[team] = total
 	return total
 
 
@@ -827,15 +878,12 @@ func _clamp_camera() -> void:
 
 
 func _tick_all_ai(delta: float) -> void:
-	_enemy_gold_log_cd -= delta
-	if _enemy_gold_log_cd <= 0.0:
-		_enemy_gold_log_cd = 5.0
-		for t in range(1, team_count):
-			print(
-				"ai_econ team=%d t=%.1f gold=%d income=+%.1f/s units=%d"
-				% [t, match_time, int(team_gold(t)), balance.base_income_per_sec + _owned_income(t) + _tithe_income(t), _count_team(t)]
-			)
+	# Stagger AI teams across frames so FFA doesn't spike every tick.
+	var frame := Engine.get_process_frames()
+	var step := delta * 2.0
 	for t in range(1, team_count):
+		if ((frame + t) % 2) != 0:
+			continue
 		if t >= team_bases.size():
 			continue
 		var b: BattleBase = team_bases[t]
@@ -844,7 +892,7 @@ func _tick_all_ai(delta: float) -> void:
 		var cmd: AiCommander = _ai_commanders.get(t)
 		var st: Dictionary = _ai_states.get(t, {})
 		if cmd:
-			cmd.tick(delta, st)
+			cmd.tick(step, st)
 			_ai_states[t] = st
 	if team_count > 1:
 		enemy_money = team_money[1]
@@ -882,21 +930,33 @@ func ai_try_spawn(team: int, minutes: float) -> bool:
 	if _count_team(team) >= balance.max_enemy_units_alive:
 		return false
 	var gold := team_gold(team)
+	var supply_left := team_supply_remaining(team)
+	if supply_left <= 0:
+		return false
 	var candidates: Array[Dictionary] = []
 	for id in UnitRoster.all_ids():
 		var stats := UnitRoster.load_stats(id)
 		if stats == null:
 			continue
-		if minutes < 1.4 and stats.cost > 75:
+		var supply := stats.resolved_supply_cost()
+		if supply > supply_left:
 			continue
-		if minutes < 2.5 and stats.cost > 125:
+		# Prefer quality once mid-game / when gold allows; still allow cheap openers early.
+		if minutes < 1.0 and stats.cost > 80:
+			continue
+		if minutes < 2.0 and stats.cost > 140:
 			continue
 		if float(stats.cost) <= gold:
-			candidates.append({"id": id, "cost": stats.cost})
+			candidates.append({"id": id, "cost": stats.cost, "supply": supply})
 	if candidates.is_empty():
 		return false
-	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.cost) < int(b.cost))
-	var pick: Dictionary = candidates[mini(candidates.size() - 1, randi() % mini(3, candidates.size()))]
+	# Quality bias: sort expensive-first, pick among top few affordable.
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.cost) > int(b.cost))
+	var pool_n := 3 if minutes < 1.5 else 4
+	# Early on, sometimes take a mid pick instead of only the most expensive.
+	if minutes < 1.2 and candidates.size() > 2 and randf() < 0.35:
+		pool_n = mini(candidates.size(), 5)
+	var pick: Dictionary = candidates[mini(candidates.size() - 1, randi() % mini(pool_n, candidates.size()))]
 	var lane := randi() % maxi(1, balance.lane_count)
 	if _spawn_unit(str(pick.id), team, [], lane):
 		spend_team_gold(team, float(pick.cost))
@@ -1136,6 +1196,44 @@ func ai_order_group(units: Array, kind: String, dest: Vector2) -> void:
 			brain.call("issue_move", jitter)
 
 
+func team_supply_used(team: int) -> int:
+	var used := 0
+	for u in get_tree().get_nodes_in_group("battle_units"):
+		if u is CharacterActor and not (u as CharacterActor).is_dead and int(u.get("team")) == team:
+			var actor: CharacterActor = u
+			if actor.stats:
+				used += actor.stats.resolved_supply_cost()
+	return used
+
+
+func team_supply_cap(team: int) -> int:
+	var cap := balance.base_supply_cap if balance else 20
+	for n in get_tree().get_nodes_in_group("battle_buildings"):
+		if n is BattleBuilding:
+			var b: BattleBuilding = n
+			if not b.is_dead and b.team == team and b.data and b.data.kind == BuildingData.Kind.BARRACKS:
+				cap += balance.barracks_supply_bonus * maxi(1, b.level)
+	return cap
+
+
+func team_supply_remaining(team: int) -> int:
+	return maxi(0, team_supply_cap(team) - team_supply_used(team))
+
+
+func _ensure_supply_label() -> void:
+	if _supply_label != null and is_instance_valid(_supply_label):
+		return
+	var row := money_label.get_parent() if money_label else null
+	if row == null:
+		return
+	_supply_label = Label.new()
+	_supply_label.name = "SupplyLabel"
+	_supply_label.add_theme_font_size_override("font_size", 14)
+	_supply_label.add_theme_color_override("font_color", Color(0.82, 0.88, 0.94))
+	row.add_child(_supply_label)
+	row.move_child(_supply_label, money_label.get_index() + 1)
+
+
 func _try_deploy(unit_id: String) -> void:
 	if match_over or paused:
 		return
@@ -1148,9 +1246,12 @@ func _try_deploy(unit_id: String) -> void:
 		return
 	if _count_team(0) >= balance.max_player_units_alive:
 		return
+	if stats.resolved_supply_cost() > team_supply_remaining(0):
+		return
 	if _spawn_unit(unit_id, 0, GameState.get_equipment(unit_id), -1):
 		spend_team_gold(0, float(stats.cost))
 		_deploy_cds[unit_id] = balance.deploy_cooldown_for(stats.cost) * _barracks_cd_mult(0)
+		_hud_dirty = true
 		_refresh_hud()
 
 
@@ -1222,8 +1323,10 @@ func _refresh_deploy_tooltip(unit_id: String) -> void:
 	if upgrade_table:
 		upgrade_table.apply(eff, levels)
 	var btn: Button = _deploy_buttons[unit_id]
-	btn.tooltip_text = "%s\nHP %d · ATK %d · BLD %d · SPD %.0f\nCD %.2fs%s" % [
+	btn.tooltip_text = "%s\n%d gold · %d supply\nHP %d · ATK %d · BLD %d · SPD %.0f\nCD %.2fs%s" % [
 		stats.display_name,
+		stats.cost,
+		stats.resolved_supply_cost(),
 		eff.max_hp, eff.attack, eff.building_damage, eff.speed, eff.attack_cooldown,
 		" · RNG %.0f" % eff.range_px if stats.is_ranged else "",
 	]
@@ -1323,7 +1426,19 @@ func _spawn_unit(unit_id: String, team: int, gear: Array, lane_override: int) ->
 
 	var brain: Node = BrainScript.new()
 	actor.add_child(brain)
-	brain.call("configure", actor, team, balance, player_base, enemy_base, units_root, projectiles_root, map, team_bases)
+	brain.call(
+		"configure",
+		actor,
+		team,
+		balance,
+		player_base,
+		enemy_base,
+		units_root,
+		projectiles_root,
+		map,
+		team_bases,
+		combat_pool
+	)
 
 	if team == 0:
 		brain.call("issue_attack_move", rally_point)
@@ -1529,9 +1644,18 @@ func _refresh_hud() -> void:
 	money = team_money[0] if team_money.size() > 0 else money
 	if team_money.size() > 1:
 		enemy_money = team_money[1]
-	money_label.text = "Gold %d" % int(money)
+	var money_i := int(money)
+	if money_i != _hud_money_shown:
+		_hud_money_shown = money_i
+		money_label.text = "Gold %d" % money_i
 	var income := balance.base_income_per_sec + _owned_income(0) + _tithe_income(0)
 	income_label.text = "Keep +%.0f/s" % income
+	_ensure_supply_label()
+	if _supply_label:
+		var supply_txt := "Supply %d/%d" % [team_supply_used(0), team_supply_cap(0)]
+		if supply_txt != _hud_supply_shown:
+			_hud_supply_shown = supply_txt
+			_supply_label.text = supply_txt
 	if enemy_gold_label:
 		if ffa_mode:
 			enemy_gold_label.text = "AI gold %d/%d/%d" % [
@@ -1561,6 +1685,8 @@ func _refresh_hud() -> void:
 	var flags := ""
 	if _attack_move_armed:
 		flags = "Attack-move armed"
+	elif _pure_move_armed:
+		flags = "Move armed"
 	elif _place_data:
 		flags = "Place %s" % _place_data.display_name
 	elif _base_selected:
@@ -1574,21 +1700,34 @@ func _refresh_hud() -> void:
 
 
 func _update_deploy_button_states() -> void:
+	var supply_left := team_supply_remaining(0)
 	for unit_id in _deploy_buttons.keys():
 		var btn: Button = _deploy_buttons[unit_id]
 		var stats := UnitRoster.load_stats(unit_id)
 		if stats == null:
 			continue
 		var cd := float(_deploy_cds.get(unit_id, 0.0))
-		var can := money >= float(stats.cost) and cd <= 0.0 and not match_over and not paused
+		var supply_ok := stats.resolved_supply_cost() <= supply_left
+		var can := (
+			money >= float(stats.cost)
+			and cd <= 0.0
+			and supply_ok
+			and not match_over
+			and not paused
+		)
 		btn.disabled = not can
-		btn.modulate = Color(0.65, 0.65, 0.7) if cd > 0.0 else (Color.WHITE if can else Color(0.75, 0.75, 0.78))
+		if not supply_ok and cd <= 0.0:
+			btn.modulate = Color(0.55, 0.55, 0.58)
+		else:
+			btn.modulate = Color(0.65, 0.65, 0.7) if cd > 0.0 else (Color.WHITE if can else Color(0.75, 0.75, 0.78))
 	for id in _build_buttons.keys():
 		var data := BuildingCatalog.by_id(id)
 		var btn2: Button = _build_buttons[id]
 		if data:
 			btn2.disabled = money < float(data.cost) or match_over or paused
-	_refresh_upgrade_buttons()
+	# Upgrade button text only when the upgrades tab is visible.
+	if _bottom_tab == "upgrades":
+		_refresh_upgrade_buttons()
 
 
 func _mouse_over_ui() -> bool:
@@ -1628,8 +1767,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					help_panel.visible = false
 				elif _place_data:
 					_cancel_build()
-				elif _attack_move_armed:
+				elif _attack_move_armed or _pure_move_armed:
 					_attack_move_armed = false
+					_pure_move_armed = false
 					_refresh_hud()
 				elif _base_selected or _selected_building != null or not _selected.is_empty():
 					_clear_selection()
@@ -1644,7 +1784,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			KEY_A:
 				_place_data = null
+				_pure_move_armed = false
 				_attack_move_armed = true
+				_refresh_hud()
+				get_viewport().set_input_as_handled()
+			KEY_M:
+				_place_data = null
+				_attack_move_armed = false
+				_pure_move_armed = true
 				_refresh_hud()
 				get_viewport().set_input_as_handled()
 			KEY_H:
@@ -1735,6 +1882,12 @@ func _on_left_mouse(mb: InputEventMouseButton) -> void:
 		if _attack_move_armed:
 			_order_attack_move(_screen_to_world(mb.position))
 			_attack_move_armed = false
+			_refresh_hud()
+			get_viewport().set_input_as_handled()
+			return
+		if _pure_move_armed:
+			_order_move(_screen_to_world(mb.position))
+			_pure_move_armed = false
 			_refresh_hud()
 			get_viewport().set_input_as_handled()
 			return
@@ -1992,10 +2145,19 @@ func _on_right_click(screen_pos: Vector2) -> void:
 	if _selected.is_empty():
 		return
 	var enemy := _pick_enemy_at(world)
-	if enemy != null:
+	var pure_move := (
+		_pure_move_armed
+		or Input.is_physical_key_pressed(KEY_ALT)
+		or Input.is_physical_key_pressed(KEY_CTRL)
+	)
+	_pure_move_armed = false
+	if enemy != null and not pure_move:
 		_order_attack(enemy)
-	else:
+	elif pure_move:
 		_order_move(world)
+	else:
+		# Default ground RMB = attack-move (engage along the way).
+		_order_attack_move(world)
 	_refresh_hud()
 
 
@@ -2028,11 +2190,29 @@ func _issue_group_ground_order(world_pos: Vector2, attack_move: bool) -> void:
 
 
 func _order_attack(target: Combatant) -> void:
+	_set_focus_target(target)
 	_flash_marker(_move_marker, target.global_position)
 	for u in _selected:
 		var brain := _brain_of(u)
 		if brain:
 			brain.call("issue_attack", target)
+
+
+func _set_focus_target(target: Combatant) -> void:
+	_focus_target = target
+	_update_focus_marker()
+
+
+func _update_focus_marker() -> void:
+	if _focus_marker == null:
+		return
+	if _focus_target == null or not is_instance_valid(_focus_target) or _focus_target.is_dead:
+		_focus_target = null
+		_focus_marker.visible = false
+		return
+	_focus_marker.visible = true
+	_focus_marker.global_position = _focus_target.global_position + Vector2(0, -8)
+	_focus_marker.modulate.a = 0.75 + 0.25 * sin(match_time * 6.0)
 
 
 func _hold_selected() -> void:

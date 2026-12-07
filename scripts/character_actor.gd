@@ -364,13 +364,21 @@ func _refresh_select_visual() -> void:
 
 
 func _spawn_float(text: String, color: Color, at: Node2D) -> void:
-	var floater_script: Script = load("res://scripts/ui/floating_text.gd")
-	var floater: Node2D = floater_script.new()
-	floater.setup(text, color)
 	var parent: Node = get_tree().current_scene
 	if parent == null:
 		parent = get_parent()
-	parent.add_child(floater)
+	var pool: RefCounted = null
+	if parent != null and parent.get("combat_pool") != null:
+		pool = parent.get("combat_pool")
+	var floater: Node2D
+	if pool != null and pool.has_method("acquire_float"):
+		floater = pool.call("acquire_float", parent) as Node2D
+		floater.call("setup", text, color, pool)
+	else:
+		var floater_script: Script = load("res://scripts/ui/floating_text.gd")
+		floater = floater_script.new() as Node2D
+		floater.call("setup", text, color)
+		parent.add_child(floater)
 	floater.global_position = at.global_position + Vector2(0, -90)
 
 

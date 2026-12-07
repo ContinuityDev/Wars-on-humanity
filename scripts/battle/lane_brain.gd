@@ -1,5 +1,6 @@
 extends Node
 ## RTS unit brain with grid pathing, orders, auto-acquire, separation.
+## Target scans / separation use BattleSpatialHash and are frame-throttled.
 
 enum Team { PLAYER = 0, ENEMY = 1 }
 enum Order { IDLE, MOVE, ATTACK_MOVE, ATTACK_TARGET }
@@ -13,10 +14,14 @@ var all_bases: Array = []
 var units_root: Node2D
 var projectiles_root: Node2D
 var map: BattleMap
+## Shared combat object pool (projectiles).
+var combat_pool: RefCounted = null
 
 var order: int = Order.IDLE
 var move_target: Vector2 = Vector2.ZERO
 var attack_target: Combatant = null
+## When true, ATTACK_TARGET ignores other enemies until focus dies.
+var focus_locked: bool = false
 var _path: PackedVector2Array = PackedVector2Array()
 var _path_i: int = 0
 ## Optional group-formation speed ceiling (raw UnitStats speed before move_speed_scale).
@@ -25,6 +30,9 @@ var _speed_cap: float = 0.0
 var _unit: CharacterActor
 var _busy_attack: bool = false
 var _dying: bool = false
+var _acquire_cd: int = 0
+var _sep_cd: int = 0
+var _tick_offset: int = 0
 
 
 func configure(
@@ -36,7 +44,8 @@ func configure(
 	p_units_root: Node2D,
 	p_projectiles_root: Node2D,
 	p_map: BattleMap = null,
-	p_all_bases: Array = []
+	p_all_bases: Array = [],
+	p_pool: RefCounted = null
 ) -> void:
 	_unit = actor
 	team = p_team
@@ -47,6 +56,8 @@ func configure(
 	units_root = p_units_root
 	projectiles_root = p_projectiles_root
 	map = p_map
+	combat_pool = p_pool
+	_tick_offset = int(actor.get_instance_id()) & 7
 	_unit.battle_mode = true
 	_unit.team = team
 	_unit.add_to_group("battle_units")
@@ -70,6 +81,7 @@ func issue_move(world_pos: Vector2, speed_cap: float = 0.0) -> void:
 	order = Order.MOVE
 	move_target = _clamp(world_pos)
 	attack_target = null
+	focus_locked = false
 	_speed_cap = speed_cap
 	_set_path(move_target)
 
@@ -78,6 +90,7 @@ func issue_attack_move(world_pos: Vector2, speed_cap: float = 0.0) -> void:
 	order = Order.ATTACK_MOVE
 	move_target = _clamp(world_pos)
 	attack_target = null
+	focus_locked = false
 	_speed_cap = speed_cap
 	_set_path(move_target)
 
@@ -87,6 +100,7 @@ func issue_attack(target: Combatant) -> void:
 		return
 	order = Order.ATTACK_TARGET
 	attack_target = target
+	focus_locked = true
 	_speed_cap = 0.0
 	move_target = _target_pos(target)
 	_set_path(move_target)
@@ -95,6 +109,7 @@ func issue_attack(target: Combatant) -> void:
 func issue_hold() -> void:
 	order = Order.IDLE
 	attack_target = null
+	focus_locked = false
 	_speed_cap = 0.0
 	_path = PackedVector2Array()
 	_path_i = 0
@@ -126,7 +141,9 @@ func _process(delta: float) -> void:
 	if _busy_attack:
 		return
 
-	_apply_separation(delta)
+	var frame := Engine.get_process_frames()
+	if ((frame + _tick_offset) % 3) == 0:
+		_apply_separation(delta * 3.0)
 
 	match order:
 		Order.MOVE:
@@ -148,7 +165,7 @@ func _aggro_range() -> float:
 
 
 func _tick_idle(delta: float) -> void:
-	var foe := _find_enemy_in_radius(_aggro_range())
+	var foe := _throttled_acquire()
 	if foe != null:
 		_engage_or_chase(foe, delta)
 	else:
@@ -157,7 +174,7 @@ func _tick_idle(delta: float) -> void:
 
 func _tick_move(delta: float, allow_acquire: bool) -> void:
 	if allow_acquire:
-		var foe := _find_enemy_in_radius(_aggro_range())
+		var foe := _throttled_acquire()
 		if foe != null:
 			_engage_or_chase(foe, delta)
 			return
@@ -170,13 +187,29 @@ func _tick_move(delta: float, allow_acquire: bool) -> void:
 func _tick_attack_target(delta: float) -> void:
 	if attack_target == null or not is_instance_valid(attack_target) or attack_target.is_dead:
 		attack_target = null
+		focus_locked = false
 		order = Order.IDLE
 		_play_idle()
 		return
-	# Refresh path occasionally toward moving targets
+	# Focus-fire: never retarget while locked, even if attacked by others.
 	if Engine.get_process_frames() % 20 == 0:
 		_set_path(_target_pos(attack_target))
 	_engage_or_chase(attack_target, delta)
+
+
+func _throttled_acquire() -> Combatant:
+	_acquire_cd -= 1
+	if _acquire_cd > 0 and attack_target != null and is_instance_valid(attack_target) and not attack_target.is_dead:
+		# Keep pressing a recent soft target during attack-move between scans.
+		if _distance_to(attack_target) <= _aggro_range():
+			return attack_target
+	if _acquire_cd > 0:
+		return null
+	_acquire_cd = 5 + (_tick_offset % 3) # ~8–12 Hz staggered
+	var foe := _find_enemy_in_radius(_aggro_range())
+	if foe != null and order == Order.ATTACK_MOVE:
+		attack_target = foe
+	return foe
 
 
 func _engage_or_chase(foe: Combatant, delta: float) -> void:
@@ -221,7 +254,6 @@ func _move_step(dest: Vector2, delta: float) -> void:
 		speed *= balance.move_speed_scale
 	var step := minf(dist, speed * delta)
 	var next := pos + to.normalized() * step
-	# Soft avoid walking into solid cells
 	if map and not map.is_world_walkable(next):
 		_set_path(move_target if order != Order.ATTACK_TARGET else _target_pos(attack_target) if attack_target else dest)
 		return
@@ -234,7 +266,8 @@ func _move_step(dest: Vector2, delta: float) -> void:
 func _apply_separation(delta: float) -> void:
 	var push := Vector2.ZERO
 	var r := balance.separation_radius
-	for n in get_tree().get_nodes_in_group("battle_units"):
+	var neighbors: Array = _nearby_units(r)
+	for n in neighbors:
 		if n == _unit or not (n is CharacterActor):
 			continue
 		var other: CharacterActor = n
@@ -251,6 +284,13 @@ func _apply_separation(delta: float) -> void:
 			_unit.global_position = next
 
 
+func _nearby_units(radius: float) -> Array:
+	if map and map.has_method("spatial_query"):
+		return map.call("spatial_query", _unit.global_position, radius)
+	# Fallback: full scan (should be rare).
+	return get_tree().get_nodes_in_group("battle_units")
+
+
 func _target_pos(target: Node2D) -> Vector2:
 	if target is BattleBase:
 		var b := target as BattleBase
@@ -263,29 +303,31 @@ func _distance_to(target: Node2D) -> float:
 
 
 func _find_enemy_in_radius(radius: float) -> Combatant:
-	## Prefer nearby wounded / high-value units, then focus-fire targets, then buildings/bases.
+	## Prefer nearby wounded / high-value units, then buildings/bases.
 	var best: Combatant = null
 	var best_score := -999999.0
-	for n in get_tree().get_nodes_in_group("battle_units"):
+	var origin := _unit.global_position
+	for n in _nearby_units(radius):
 		if n == _unit or not (n is CharacterActor):
 			continue
 		var other: CharacterActor = n
 		if other.is_dead or other.team == team:
 			continue
-		var d := _unit.global_position.distance_to(other.global_position)
+		var d := origin.distance_to(other.global_position)
 		if d > radius:
 			continue
 		var score := _target_score_unit(other, d)
 		if score > best_score:
 			best_score = score
 			best = other
+	# Buildings are few — full scan is fine.
 	for n in get_tree().get_nodes_in_group("battle_buildings"):
 		if not (n is BattleBuilding):
 			continue
 		var b: BattleBuilding = n
 		if b.is_dead or b.team == team:
 			continue
-		var d2 := _unit.global_position.distance_to(b.global_position)
+		var d2 := origin.distance_to(b.global_position)
 		if d2 > radius:
 			continue
 		var score_b := 40.0 - d2 * 0.08
@@ -320,35 +362,15 @@ func _hostile_bases() -> Array:
 
 func _target_score_unit(other: CharacterActor, dist: float) -> float:
 	var score := 100.0 - dist * 0.35
-	# Prefer wounded.
+	# Prefer wounded (focus-fire without nested ally scans).
 	if other.max_hp > 0:
 		var missing := 1.0 - float(other.hp) / float(other.max_hp)
-		score += missing * 55.0
-	# Prefer high-cost / high-threat.
+		score += missing * 70.0
 	if other.stats:
 		score += float(other.stats.cost) * 0.12
 		if other.stats.is_ranged or other.stats.resolves_as_backline():
 			score += 12.0
-	# Focus-fire: allies already attacking this target.
-	var focus := 0
-	for n in get_tree().get_nodes_in_group("battle_units"):
-		if n == _unit or not (n is CharacterActor):
-			continue
-		var ally: CharacterActor = n
-		if ally.is_dead or ally.team != team:
-			continue
-		var brain := _brain_of_actor(ally)
-		if brain and brain.get("attack_target") == other:
-			focus += 1
-	score += float(focus) * 18.0
 	return score
-
-
-func _brain_of_actor(actor: CharacterActor) -> Node:
-	for c in actor.get_children():
-		if c.has_method("issue_move"):
-			return c
-	return null
 
 
 func _try_attack(target: Combatant) -> void:
@@ -389,9 +411,13 @@ func _ranged_attack(target: Combatant, use_special: bool) -> void:
 		_play_idle()
 		return
 	var color := TeamColors.projectile(team, use_special)
-	var proj_script: Script = load("res://scripts/battle/projectile.gd")
-	var proj: Node2D = proj_script.new()
-	projectiles_root.add_child(proj)
+	var proj: Node2D
+	if combat_pool != null and combat_pool.has_method("acquire_projectile"):
+		proj = combat_pool.call("acquire_projectile", projectiles_root) as Node2D
+	else:
+		var proj_script: Script = load("res://scripts/battle/projectile.gd")
+		proj = proj_script.new() as Node2D
+		projectiles_root.add_child(proj)
 	var face_right := true
 	if _unit.has_method("is_facing_right"):
 		face_right = bool(_unit.call("is_facing_right"))
@@ -414,7 +440,8 @@ func _ranged_attack(target: Combatant, use_special: bool) -> void:
 			if special_flag:
 				unit_ref.try_special(target)
 			else:
-				unit_ref.try_basic_attack(target)
+				unit_ref.try_basic_attack(target),
+		combat_pool
 	)
 	await get_tree().create_timer(0.2).timeout
 	_busy_attack = false
@@ -431,6 +458,8 @@ func _play_idle() -> void:
 func _on_died() -> void:
 	_dying = true
 	_busy_attack = false
+	focus_locked = false
+	attack_target = null
 	_unit.play_anim("death")
 	await get_tree().create_timer(balance.death_despawn_delay).timeout
 	if is_instance_valid(_unit):

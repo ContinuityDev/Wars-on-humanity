@@ -146,7 +146,13 @@ func _apply_level_stats(keep_hp_ratio: bool) -> void:
 func _tower_try_shot(stats: BuildingLevelStats) -> void:
 	var best: Combatant = null
 	var best_d := stats.attack_range
-	for n in get_tree().get_nodes_in_group("battle_units"):
+	var nearby: Array = []
+	var map_n := get_parent().get_node_or_null("BattleMap") if get_parent() else null
+	if map_n != null and map_n.has_method("spatial_query"):
+		nearby = map_n.call("spatial_query", global_position, stats.attack_range)
+	else:
+		nearby = get_tree().get_nodes_in_group("battle_units")
+	for n in nearby:
 		if not (n is CharacterActor):
 			continue
 		var u: CharacterActor = n
