@@ -53,7 +53,7 @@ func _rebuild() -> void:
 		var portrait := UnitRoster.portrait_for(unit_id)
 		if portrait:
 			btn.icon = portrait
-		btn.text = "%s\n%d" % [stats.display_name, stats.cost]
+		btn.text = "%s\n%d" % [stats.display_name, UnitRoster.deploy_cost(unit_id)]
 		btn.pressed.connect(_on_unit_pressed.bind(unit_id, btn))
 		grid.add_child(btn)
 	if _focus_unit_id == "" and GameState.selected_unit_ids.size() > 0:

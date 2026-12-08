@@ -11,6 +11,9 @@ const DIFF_EASY := "easy"
 const DIFF_MEDIUM := "medium"
 const DIFF_HARD := "hard"
 const SETTINGS_PATH := "user://woh_settings.cfg"
+## Bump when saved shape changes. Never persist unit gold costs — always read UnitRoster.
+const SETTINGS_VERSION := 2
+
 
 var selected_unit_ids: PackedStringArray = PackedStringArray()
 ## unit_id → Array[ItemData] equipped for battle (weapon/armour/accessory).
@@ -90,15 +93,38 @@ func _load_settings() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS_PATH) != OK:
 		return
+	var ver := int(cf.get_value("game", "settings_version", 0))
 	var d := str(cf.get_value("game", "difficulty", DIFF_MEDIUM)).to_lower()
 	if d == DIFF_EASY or d == DIFF_HARD or d == DIFF_MEDIUM:
 		difficulty = d
+	# Loadout: IDs only. Ignore any legacy "unit_costs" / price blobs from older builds.
+	if ver >= 2 and cf.has_section_key("loadout", "unit_ids"):
+		var raw: Variant = cf.get_value("loadout", "unit_ids", PackedStringArray())
+		var ids := PackedStringArray()
+		if raw is PackedStringArray:
+			ids = raw
+		elif raw is Array:
+			for x in raw:
+				ids.append(str(x))
+		elif raw is String:
+			for part in str(raw).split(",", false):
+				ids.append(part.strip_edges())
+		if not ids.is_empty():
+			selected_unit_ids = ids
+	# Deliberately do NOT read unit_costs / prices — deploy gold always from UnitRoster.
 
 
 func _save_settings() -> void:
 	var cf := ConfigFile.new()
-	cf.load(SETTINGS_PATH) # preserve other keys if any
+	cf.load(SETTINGS_PATH) # preserve unrelated keys
+	cf.set_value("game", "settings_version", SETTINGS_VERSION)
 	cf.set_value("game", "difficulty", difficulty)
+	# IDs only — never write gold costs (those live in data/units/*.tres).
+	cf.set_value("loadout", "unit_ids", selected_unit_ids)
+	if cf.has_section_key("loadout", "unit_costs"):
+		cf.erase_section_key("loadout", "unit_costs")
+	if cf.has_section_key("loadout", "prices"):
+		cf.erase_section_key("loadout", "prices")
 	cf.save(SETTINGS_PATH)
 
 
@@ -118,6 +144,7 @@ func _sanitize_loadout() -> void:
 func set_loadout(ids: PackedStringArray) -> void:
 	selected_unit_ids = ids.duplicate()
 	_sanitize_loadout()
+	_save_settings()
 	loadout_changed.emit()
 
 
@@ -153,4 +180,5 @@ func clear_equipment(unit_id: String) -> void:
 func reset_to_defaults() -> void:
 	selected_unit_ids = UnitRoster.DEFAULT_LOADOUT.duplicate()
 	equipment_by_unit.clear()
+	_save_settings()
 	loadout_changed.emit()

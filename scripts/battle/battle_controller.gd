@@ -580,7 +580,11 @@ func _build_deploy_bar() -> void:
 		var portrait := UnitRoster.portrait_for(unit_id)
 		if portrait:
 			btn.icon = portrait
-		btn.text = "%dg · %dsup [%d]" % [stats.cost, stats.resolved_supply_cost(), (i % 9) + 1]
+		btn.text = "%dg · %dsup [%d]" % [
+			UnitRoster.deploy_cost(unit_id),
+			UnitRoster.deploy_supply(unit_id),
+			(i % 9) + 1,
+		]
 		btn.pressed.connect(_try_deploy.bind(unit_id))
 		cell.add_child(btn)
 		_deploy_buttons[unit_id] = btn
@@ -962,26 +966,26 @@ func ai_try_spawn(team: int, minutes: float) -> bool:
 		return false
 	var candidates: Array[Dictionary] = []
 	for id in UnitRoster.all_ids():
-		var stats := UnitRoster.load_stats(id)
-		if stats == null:
+		var cost_i := UnitRoster.deploy_cost(id)
+		var supply := UnitRoster.deploy_supply(id)
+		if cost_i <= 0:
 			continue
-		var supply := stats.resolved_supply_cost()
 		if supply > supply_left:
 			continue
 		# After the scout phase, almost never buy more wolves.
 		if id == "goblin_wolf_rider":
 			continue
 		# Steep price curve: unlock tiers gradually so AI saves into mid/late elites.
-		if minutes < 1.8 and stats.cost > 80:
+		if minutes < 1.8 and cost_i > 80:
 			continue
-		if minutes < 3.0 and stats.cost > 220:
+		if minutes < 3.0 and cost_i > 220:
 			continue
-		if minutes < 5.0 and stats.cost > 380:
+		if minutes < 5.0 and cost_i > 380:
 			continue
-		if minutes < 7.0 and stats.cost > 550:
+		if minutes < 7.0 and cost_i > 550:
 			continue
-		if float(stats.cost) <= gold and can_buy_unit(team, id):
-			candidates.append({"id": id, "cost": stats.cost, "supply": supply})
+		if float(cost_i) <= gold and can_buy_unit(team, id):
+			candidates.append({"id": id, "cost": cost_i, "supply": supply})
 	if candidates.is_empty():
 		return false
 	# Quality bias once past the wolf opener — prefer the expensive end of the unlocked pool.
@@ -1272,27 +1276,28 @@ func team_supply_remaining(team: int) -> int:
 func can_buy_unit(team: int, unit_id: String) -> bool:
 	if match_over:
 		return false
-	var stats := UnitRoster.load_stats(unit_id)
-	if stats == null:
+	if not UnitRoster.has_unit(unit_id):
+		return false
+	var cost := UnitRoster.deploy_cost(unit_id)
+	var supply := UnitRoster.deploy_supply(unit_id)
+	if cost <= 0:
 		return false
 	var max_alive := balance.max_player_units_alive if team == 0 else balance.max_enemy_units_alive
 	if _count_team(team) >= max_alive:
 		return false
-	if team_gold(team) + 0.0001 < float(stats.cost):
+	if team_gold(team) + 0.0001 < float(cost):
 		return false
-	if stats.resolved_supply_cost() > team_supply_remaining(team):
+	if supply > team_supply_remaining(team):
 		return false
 	return true
 
 
 ## Single purchase path: validate gold+supply, deduct gold, spawn. Never free or negative.
+## Gold charged is always UnitRoster.deploy_cost (same number the Units tab shows).
 func try_buy_unit(team: int, unit_id: String, gear: Array = [], lane_override: int = -1) -> bool:
 	if not can_buy_unit(team, unit_id):
 		return false
-	var stats := UnitRoster.load_stats(unit_id)
-	if stats == null:
-		return false
-	var cost := float(stats.cost)
+	var cost := float(UnitRoster.deploy_cost(unit_id))
 	# Charge first so a failed spawn never leaves unpaid gold spent... refund on spawn fail.
 	if not spend_team_gold(team, cost):
 		return false
@@ -1300,7 +1305,7 @@ func try_buy_unit(team: int, unit_id: String, gear: Array = [], lane_override: i
 		spend_team_gold(team, -cost) # refund
 		return false
 	if team == 0:
-		_deploy_cds[unit_id] = balance.deploy_cooldown_for(stats.cost) * _keep_cd_mult(0)
+		_deploy_cds[unit_id] = balance.deploy_cooldown_for(int(cost)) * _keep_cd_mult(0)
 		_hud_dirty = true
 		_refresh_hud()
 	return true
@@ -1398,8 +1403,8 @@ func _refresh_deploy_tooltip(unit_id: String) -> void:
 	var btn: Button = _deploy_buttons[unit_id]
 	btn.tooltip_text = "%s\n%d gold · %d supply\nHP %d · ATK %d · BLD %d · SPD %.0f\nCD %.2fs%s" % [
 		stats.display_name,
-		stats.cost,
-		stats.resolved_supply_cost(),
+		UnitRoster.deploy_cost(unit_id),
+		UnitRoster.deploy_supply(unit_id),
 		eff.max_hp, eff.attack, eff.building_damage, eff.speed, eff.attack_cooldown,
 		" · RNG %.0f" % eff.range_px if stats.is_ranged else "",
 	]
@@ -1800,13 +1805,13 @@ func _update_deploy_button_states() -> void:
 	var supply_left := team_supply_remaining(0)
 	for unit_id in _deploy_buttons.keys():
 		var btn: Button = _deploy_buttons[unit_id]
-		var stats := UnitRoster.load_stats(unit_id)
-		if stats == null:
+		if not UnitRoster.has_unit(unit_id):
 			continue
 		var cd := float(_deploy_cds.get(unit_id, 0.0))
-		var supply_ok := stats.resolved_supply_cost() <= supply_left
+		var supply_ok := UnitRoster.deploy_supply(unit_id) <= supply_left
+		var deploy_g := UnitRoster.deploy_cost(unit_id)
 		var can := (
-			money >= float(stats.cost)
+			money >= float(deploy_g)
 			and cd <= 0.0
 			and supply_ok
 			and not match_over

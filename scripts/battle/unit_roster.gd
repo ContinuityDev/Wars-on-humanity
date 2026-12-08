@@ -82,7 +82,20 @@ static func has_unit(unit_id: String) -> bool:
 static func load_stats(unit_id: String) -> UnitStats:
 	if not STATS_PATHS.has(unit_id):
 		return null
+	## Always load from the live .tres path (no stale embedded copy).
 	return load(str(STATS_PATHS[unit_id])) as UnitStats
+
+
+## Single deploy gold price for UI, tooltips, gallery, AI, and spend.
+## Gear/EffectiveStats must NOT change what the Units tab charges.
+static func deploy_cost(unit_id: String) -> int:
+	var stats := load_stats(unit_id)
+	return stats.cost if stats else 0
+
+
+static func deploy_supply(unit_id: String) -> int:
+	var stats := load_stats(unit_id)
+	return stats.resolved_supply_cost() if stats else 0
 
 
 static func load_scene(unit_id: String) -> PackedScene:

@@ -347,7 +347,8 @@ func _refresh_equip_panel() -> void:
 	var weapon = unit.equipment.get_item("weapon")
 	var armour = unit.equipment.get_item("armour")
 	var accessory = unit.equipment.get_item("accessory")
-	equip_slots.text = "Wep: %s\nArm: %s\nAcc: %s\nEff ATK %d DEF %d SDEF %d SPD %.0f Cost %d" % [
+	var deploy_g := UnitRoster.deploy_cost(unit.stats.unit_id) if unit.stats else 0
+	equip_slots.text = "Wep: %s\nArm: %s\nAcc: %s\nEff ATK %d DEF %d SDEF %d SPD %.0f Deploy %dg" % [
 		weapon.display_name if weapon else "—",
 		armour.display_name if armour else "—",
 		accessory.display_name if accessory else "—",
@@ -355,7 +356,7 @@ func _refresh_equip_panel() -> void:
 		eff.defence if eff else 0,
 		eff.special_defence if eff else 0,
 		eff.speed if eff else 0.0,
-		eff.cost if eff else 0,
+		deploy_g,
 	]
 
 	var start := _page * PAGE_SIZE
