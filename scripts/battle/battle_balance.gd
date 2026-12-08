@@ -42,13 +42,16 @@ extends Resource
 @export var deploy_cooldown_mult: float = 1.15
 @export var min_deploy_cooldown: float = 1.5
 @export var max_deploy_cooldown: float = 8.0
-@export var max_player_units_alive: int = 20
-@export var max_enemy_units_alive: int = 20
+@export var max_player_units_alive: int = 40
+@export var max_enemy_units_alive: int = 40
 @export var loadout_size: int = 8
 @export var rally_offset_x: float = 110.0
-## Soft army size: each unit spends supply. Barracks levels raise the cap.
+## Soft army size: each unit spends supply. Keep (base) levels raise the cap.
 @export var base_supply_cap: int = 20
-@export var barracks_supply_bonus: int = 2
+## Index 0 = keep Lv1 (usually 0). Index 1 = bonus when reaching Lv2, etc.
+@export var base_supply_bonus_by_level: PackedInt32Array = PackedInt32Array([0, 5, 5, 6])
+## Legacy unused — supply now comes from the keep, not Barracks.
+@export var barracks_supply_bonus: int = 0
 
 @export_group("Enemy AI")
 ## Legacy unused — enemy spends `enemy_money` only (same economy as player).
@@ -120,6 +123,23 @@ func max_economy_level() -> int:
 func deploy_cooldown_for(cost: int) -> float:
 	var cd := float(cost) / 55.0 * deploy_cooldown_mult
 	return clampf(cd, min_deploy_cooldown, max_deploy_cooldown)
+
+
+## Supply cap for a keep at the given level (Lv1 starts at base_supply_cap).
+func supply_cap_for_base_level(level: int) -> int:
+	var cap := base_supply_cap
+	var lim := mini(maxi(1, level), base_supply_bonus_by_level.size())
+	for i in lim:
+		cap += int(base_supply_bonus_by_level[i])
+	return cap
+
+
+## Extra supply gained by upgrading from `from_level` → `from_level + 1`.
+func supply_gain_on_base_upgrade(from_level: int) -> int:
+	var idx := from_level # bonus index for the level being entered
+	if idx < 0 or idx >= base_supply_bonus_by_level.size():
+		return 0
+	return int(base_supply_bonus_by_level[idx])
 
 
 func bounty_for(cost: int) -> int:

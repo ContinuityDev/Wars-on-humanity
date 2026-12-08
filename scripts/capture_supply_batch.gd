@@ -44,7 +44,7 @@ func _run() -> void:
 	# Focused attack on enemy building with marker
 	battle.call("spend_team_gold", 0, -600.0)
 	for id in ["dwarf_axe", "hammer_soldier", "spearman"]:
-		battle.call("_spawn_unit", id, 0, [], 1)
+		battle.call("_spawn_unit", id, 0, [], 1, true)
 	await process_frame
 	# Place/find an enemy tower or use enemy base as focus
 	var enemy_base = battle.get("enemy_base")
@@ -91,7 +91,7 @@ func _run() -> void:
 	]
 	for t in 4:
 		for unit_id in roster[t]:
-			battle.call("_spawn_unit", str(unit_id), t, [], t % 3)
+			battle.call("_spawn_unit", str(unit_id), t, [], t % 3, true)
 	await process_frame
 	var center: Vector2 = map.map_center()
 	for t in 4:
@@ -107,8 +107,8 @@ func _run() -> void:
 	battle.set("match_time", 185.0)
 	battle.call("spend_team_gold", 0, -120.0)
 	# Spawn a few more player units to show used supply
-	battle.call("_spawn_unit", "swordswoman", 0, [], 0)
-	battle.call("_spawn_unit", "crossbow_archer", 0, [], 1)
+	battle.call("_spawn_unit", "swordswoman", 0, [], 0, true)
+	battle.call("_spawn_unit", "crossbow_archer", 0, [], 1, true)
 	if cam:
 		cam.position = center
 		cam.zoom = Vector2(0.8, 0.8)

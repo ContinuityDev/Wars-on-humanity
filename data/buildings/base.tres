@@ -22,48 +22,48 @@ script = ExtResource("2")
 texture_path = "res://assets/buildings/base_castle/level_2.png"
 max_hp = 1800
 defence = 14
-upgrade_cost_from_prev = 120
+upgrade_cost_from_prev = 140
 upgrade_time = 2.5
 attack = 0
 attack_range = 0
 attack_cooldown = 1.0
 income_per_sec = 0.0
-deploy_cooldown_mult = 1.0
+deploy_cooldown_mult = 0.95
 display_scale = 0.403
 
 [sub_resource type="Resource" id="L3"]
 script = ExtResource("2")
 texture_path = "res://assets/buildings/base_castle/level_3.png"
-max_hp = 2500
+max_hp = 2600
 defence = 20
-upgrade_cost_from_prev = 220
+upgrade_cost_from_prev = 260
 upgrade_time = 3.0
 attack = 0
 attack_range = 0
 attack_cooldown = 1.0
 income_per_sec = 0.0
-deploy_cooldown_mult = 1.0
+deploy_cooldown_mult = 0.9
 display_scale = 0.455
 
 [sub_resource type="Resource" id="L4"]
 script = ExtResource("2")
 texture_path = "res://assets/buildings/base_castle/level_4.png"
-max_hp = 3400
+max_hp = 3600
 defence = 28
-upgrade_cost_from_prev = 360
+upgrade_cost_from_prev = 420
 upgrade_time = 3.5
 attack = 0
 attack_range = 0
 attack_cooldown = 1.0
 income_per_sec = 0.0
-deploy_cooldown_mult = 1.0
+deploy_cooldown_mult = 0.85
 display_scale = 0.507
 
 [resource]
 script = ExtResource("1")
 building_id = "base"
 display_name = "Base"
-description = "Your keep. Upgrades raise HP and defence only — income comes from mines and captures."
+description = "Your keep. Upgrades raise HP, defence, and supply cap. Income comes from mines and captures."
 kind = 4
 cost = 0
 footprint = Vector2i(2, 2)

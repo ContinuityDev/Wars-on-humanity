@@ -103,7 +103,7 @@ func _run() -> void:
 	for team in 4:
 		var ids: Array = roster[team]
 		for unit_id in ids:
-			var ok: bool = battle.call("_spawn_unit", str(unit_id), team, [], 1)
+			var ok: bool = battle.call("_spawn_unit", str(unit_id), team, [], 1, true)
 			if not ok:
 				push_error("spawn failed team=%d %s" % [team, unit_id])
 				quit(3)

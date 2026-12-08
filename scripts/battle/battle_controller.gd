@@ -783,13 +783,14 @@ func _process(delta: float) -> void:
 		_income_cache.clear()
 
 	# Flat keep income + mines/captures/items. No gold cap. Mirror across teams.
+	# Difficulty multiplies ALL enemy income only (never the player).
 	for t in team_count:
 		if t >= team_bases.size():
 			continue
 		var base_n: BattleBase = team_bases[t]
 		if base_n == null or not is_instance_valid(base_n) or base_n.is_dead:
 			continue
-		var inc := balance.base_income_per_sec + _owned_income(t) + _tithe_income(t)
+		var inc := team_income_per_sec(t)
 		team_money[t] = float(team_money[t]) + inc * delta
 	money = team_money[0]
 	if team_count > 1:
@@ -813,6 +814,7 @@ func _process(delta: float) -> void:
 
 func _owned_income(team: int) -> float:
 	## Mines + captures only. Keep flat income is added separately (does not scale).
+	## Raw (pre-difficulty) value — cached.
 	if _income_cache.has(team):
 		return float(_income_cache[team])
 	var total := 0.0
@@ -830,16 +832,23 @@ func _owned_income(team: int) -> float:
 	return total
 
 
-func _barracks_cd_mult(team: int) -> float:
-	var m := 1.0
-	for n in get_tree().get_nodes_in_group("battle_buildings"):
-		if n is BattleBuilding:
-			var b: BattleBuilding = n
-			if not b.is_dead and b.team == team and b.data and b.data.kind == BuildingData.Kind.BARRACKS:
-				var st := b.current_stats()
-				if st:
-					m = minf(m, st.deploy_cooldown_mult)
-	return m
+## Full gold/s for a team after difficulty (enemy only).
+func team_income_per_sec(team: int) -> float:
+	var raw := balance.base_income_per_sec + _owned_income(team) + _tithe_income(team)
+	if team > 0:
+		raw *= GameState.enemy_income_multiplier()
+	return raw
+
+
+func _keep_cd_mult(team: int) -> float:
+	## Keep upgrades can slightly shorten deploy CD (replaces removed Barracks).
+	if team < 0 or team >= team_bases.size():
+		return 1.0
+	var keep: BattleBase = team_bases[team]
+	if keep == null or not is_instance_valid(keep) or keep.is_dead:
+		return 1.0
+	var st := keep.current_stats()
+	return st.deploy_cooldown_mult if st else 1.0
 
 
 func _update_camera(delta: float) -> void:
@@ -911,14 +920,19 @@ func team_gold(team: int) -> float:
 	return float(team_money[team])
 
 
-func spend_team_gold(team: int, amount: float) -> void:
+## Deduct gold from a team. Positive amounts refuse if the team cannot afford them
+## (gold never goes negative). Negative amounts credit gold (bounties).
+func spend_team_gold(team: int, amount: float) -> bool:
 	if team < 0 or team >= team_money.size():
-		return
+		return false
+	if amount > 0.0 and float(team_money[team]) + 0.0001 < amount:
+		return false
 	team_money[team] = maxf(0.0, float(team_money[team]) - amount)
 	if team == 0:
 		money = team_money[0]
 	elif team == 1:
 		enemy_money = team_money[1]
+	return true
 
 
 func _tithe_income(team: int) -> float:
@@ -933,27 +947,18 @@ func _item_levels_for(team: int) -> Dictionary:
 
 
 func ai_try_spawn(team: int, minutes: float) -> bool:
-	if _count_team(team) >= balance.max_enemy_units_alive:
+	## AI unit purchase — same can_buy_unit / try_buy_unit path as the player.
+	if team_supply_remaining(team) <= 0:
 		return false
 	var gold := team_gold(team)
 	var supply_left := team_supply_remaining(team)
-	if supply_left <= 0:
-		return false
 	var wolf_n := _count_unit_id(team, "goblin_wolf_rider")
 	var mines := ai_building_count(team, "gold_mine")
 	# Early opener: a few wolf riders only. Do not buy other units until the first mine is down.
 	if mines < 1:
-		if minutes < 1.3 and wolf_n < 3:
-			var wolf_stats := UnitRoster.load_stats("goblin_wolf_rider")
-			if (
-				wolf_stats
-				and float(wolf_stats.cost) <= gold
-				and wolf_stats.resolved_supply_cost() <= supply_left
-			):
-				var lane_w := randi() % maxi(1, balance.lane_count)
-				if _spawn_unit("goblin_wolf_rider", team, [], lane_w):
-					spend_team_gold(team, float(wolf_stats.cost))
-					return true
+		if minutes < 1.3 and wolf_n < 3 and can_buy_unit(team, "goblin_wolf_rider"):
+			var lane_w := randi() % maxi(1, balance.lane_count)
+			return try_buy_unit(team, "goblin_wolf_rider", [], lane_w)
 		return false
 	var candidates: Array[Dictionary] = []
 	for id in UnitRoster.all_ids():
@@ -966,25 +971,25 @@ func ai_try_spawn(team: int, minutes: float) -> bool:
 		# After the scout phase, almost never buy more wolves.
 		if id == "goblin_wolf_rider":
 			continue
-		if minutes < 1.5 and stats.cost > 55:
+		# Steep price curve: unlock tiers gradually so AI saves into mid/late elites.
+		if minutes < 1.8 and stats.cost > 80:
 			continue
-		if minutes < 2.5 and stats.cost > 125:
+		if minutes < 3.0 and stats.cost > 220:
 			continue
-		if minutes < 4.0 and stats.cost > 175:
+		if minutes < 5.0 and stats.cost > 380:
 			continue
-		if float(stats.cost) <= gold:
+		if minutes < 7.0 and stats.cost > 550:
+			continue
+		if float(stats.cost) <= gold and can_buy_unit(team, id):
 			candidates.append({"id": id, "cost": stats.cost, "supply": supply})
 	if candidates.is_empty():
 		return false
-	# Quality bias once past the wolf opener.
+	# Quality bias once past the wolf opener — prefer the expensive end of the unlocked pool.
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.cost) > int(b.cost))
-	var pool_n := 2 if minutes < 2.5 else 4
+	var pool_n := 2 if minutes < 3.0 else (3 if minutes < 6.0 else 4)
 	var pick: Dictionary = candidates[mini(candidates.size() - 1, randi() % mini(pool_n, candidates.size()))]
 	var lane := randi() % maxi(1, balance.lane_count)
-	if _spawn_unit(str(pick.id), team, [], lane):
-		spend_team_gold(team, float(pick.cost))
-		return true
-	return false
+	return try_buy_unit(team, str(pick.id), [], lane)
 
 
 func _count_unit_id(team: int, unit_id: String) -> int:
@@ -998,15 +1003,20 @@ func _count_unit_id(team: int, unit_id: String) -> int:
 
 
 func ai_try_build(team: int, building_id: String) -> bool:
+	if building_id == "barracks":
+		return false # Barracks removed — supply comes from the keep.
 	var data := BuildingCatalog.by_id(building_id)
 	if data == null or team_gold(team) < float(data.cost):
 		return false
 	var pos := _ai_build_site(team, data)
 	if pos == Vector2.INF:
 		return false
+	var cost := float(data.cost)
+	if not spend_team_gold(team, cost):
+		return false
 	if _place_building(data, team, pos):
-		spend_team_gold(team, float(data.cost))
 		return true
+	spend_team_gold(team, -cost) # refund
 	return false
 
 
@@ -1015,9 +1025,10 @@ func ai_try_structure_upgrade(team: int) -> bool:
 		var base_n: BattleBase = team_bases[team]
 		if base_n and base_n.can_upgrade():
 			var cost := base_n.next_upgrade_cost()
-			if cost > 0 and team_gold(team) >= float(cost) and base_n.start_upgrade():
-				spend_team_gold(team, float(cost))
-				return true
+			if cost > 0 and spend_team_gold(team, float(cost)):
+				if base_n.start_upgrade():
+					return true
+				spend_team_gold(team, -float(cost))
 	var candidates: Array[BattleBuilding] = []
 	for n in get_tree().get_nodes_in_group("battle_buildings"):
 		if n is BattleBuilding:
@@ -1028,9 +1039,11 @@ func ai_try_structure_upgrade(team: int) -> bool:
 		return false
 	var pick: BattleBuilding = candidates[randi() % candidates.size()]
 	var c := pick.next_upgrade_cost()
+	if not spend_team_gold(team, float(c)):
+		return false
 	if pick.start_upgrade():
-		spend_team_gold(team, float(c))
 		return true
+	spend_team_gold(team, -float(c))
 	return false
 
 
@@ -1240,17 +1253,57 @@ func team_supply_used(team: int) -> int:
 
 
 func team_supply_cap(team: int) -> int:
-	var cap := balance.base_supply_cap if balance else 20
-	for n in get_tree().get_nodes_in_group("battle_buildings"):
-		if n is BattleBuilding:
-			var b: BattleBuilding = n
-			if not b.is_dead and b.team == team and b.data and b.data.kind == BuildingData.Kind.BARRACKS:
-				cap += balance.barracks_supply_bonus * maxi(1, b.level)
-	return cap
+	## Supply comes from the keep level (Barracks removed).
+	var level := 1
+	if team >= 0 and team < team_bases.size():
+		var keep: BattleBase = team_bases[team]
+		if keep and is_instance_valid(keep) and not keep.is_dead:
+			level = keep.level
+	if balance:
+		return balance.supply_cap_for_base_level(level)
+	return 20
 
 
 func team_supply_remaining(team: int) -> int:
 	return maxi(0, team_supply_cap(team) - team_supply_used(team))
+
+
+## Shared affordability check for player and every AI team.
+func can_buy_unit(team: int, unit_id: String) -> bool:
+	if match_over:
+		return false
+	var stats := UnitRoster.load_stats(unit_id)
+	if stats == null:
+		return false
+	var max_alive := balance.max_player_units_alive if team == 0 else balance.max_enemy_units_alive
+	if _count_team(team) >= max_alive:
+		return false
+	if team_gold(team) + 0.0001 < float(stats.cost):
+		return false
+	if stats.resolved_supply_cost() > team_supply_remaining(team):
+		return false
+	return true
+
+
+## Single purchase path: validate gold+supply, deduct gold, spawn. Never free or negative.
+func try_buy_unit(team: int, unit_id: String, gear: Array = [], lane_override: int = -1) -> bool:
+	if not can_buy_unit(team, unit_id):
+		return false
+	var stats := UnitRoster.load_stats(unit_id)
+	if stats == null:
+		return false
+	var cost := float(stats.cost)
+	# Charge first so a failed spawn never leaves unpaid gold spent... refund on spawn fail.
+	if not spend_team_gold(team, cost):
+		return false
+	if not _spawn_unit(unit_id, team, gear, lane_override):
+		spend_team_gold(team, -cost) # refund
+		return false
+	if team == 0:
+		_deploy_cds[unit_id] = balance.deploy_cooldown_for(stats.cost) * _keep_cd_mult(0)
+		_hud_dirty = true
+		_refresh_hud()
+	return true
 
 
 func _ensure_supply_label() -> void:
@@ -1270,22 +1323,9 @@ func _ensure_supply_label() -> void:
 func _try_deploy(unit_id: String) -> void:
 	if match_over or paused:
 		return
-	var stats := UnitRoster.load_stats(unit_id)
-	if stats == null:
-		return
 	if float(_deploy_cds.get(unit_id, 0.0)) > 0.0:
 		return
-	if team_gold(0) < float(stats.cost):
-		return
-	if _count_team(0) >= balance.max_player_units_alive:
-		return
-	if stats.resolved_supply_cost() > team_supply_remaining(0):
-		return
-	if _spawn_unit(unit_id, 0, GameState.get_equipment(unit_id), -1):
-		spend_team_gold(0, float(stats.cost))
-		_deploy_cds[unit_id] = balance.deploy_cooldown_for(stats.cost) * _barracks_cd_mult(0)
-		_hud_dirty = true
-		_refresh_hud()
+	try_buy_unit(0, unit_id, GameState.get_equipment(unit_id), -1)
 
 
 func _upgrade_level(team: int, unit_id: String, track: String) -> int:
@@ -1411,7 +1451,12 @@ func _refresh_upgrade_stat_label(unit_id: String) -> void:
 	]
 
 
-func _spawn_unit(unit_id: String, team: int, gear: Array, lane_override: int) -> bool:
+func _spawn_unit(unit_id: String, team: int, gear: Array, lane_override: int, force: bool = false) -> bool:
+	## Hard supply gate for every spawn path (player, AI, waves). `force` is capture/sim only.
+	if not force:
+		var st_check := UnitRoster.load_stats(unit_id)
+		if st_check and st_check.resolved_supply_cost() > team_supply_remaining(team):
+			return false
 	var packed := UnitRoster.load_scene(unit_id)
 	if packed == null:
 		return false
@@ -1692,7 +1737,7 @@ func _refresh_hud() -> void:
 	if money_i != _hud_money_shown:
 		_hud_money_shown = money_i
 		money_label.text = "Gold %d" % money_i
-	var income := balance.base_income_per_sec + _owned_income(0) + _tithe_income(0)
+	var income := team_income_per_sec(0)
 	income_label.text = "Keep +%.0f/s" % income
 	_ensure_supply_label()
 	if _supply_label:
@@ -1701,12 +1746,20 @@ func _refresh_hud() -> void:
 			_hud_supply_shown = supply_txt
 			_supply_label.text = supply_txt
 	if enemy_gold_label:
+		var diff := GameState.difficulty_short()
 		if ffa_mode:
-			enemy_gold_label.text = "AI gold %d/%d/%d" % [
-				int(team_gold(1)), int(team_gold(2)), int(team_gold(3))
+			enemy_gold_label.text = "AI %s · gold %d/%d/%d · Sup %d/%d" % [
+				diff,
+				int(team_gold(1)), int(team_gold(2)), int(team_gold(3)),
+				team_supply_used(1), team_supply_cap(1),
 			]
 		else:
-			enemy_gold_label.text = "E-Gold %d" % int(enemy_money)
+			enemy_gold_label.text = "E-Gold %d · %s · Sup %d/%d" % [
+				int(enemy_money),
+				diff,
+				team_supply_used(1),
+				team_supply_cap(1),
+			]
 	wave_label.text = "Wave %d · %d:%02d" % [wave_index, int(match_time) / 60, int(match_time) % 60]
 	if player_base:
 		player_base_hp.max_value = player_base.max_hp
@@ -2073,13 +2126,20 @@ func _refresh_building_info() -> void:
 		title = "Base  ·  Lv%d / %d" % [player_base.level, player_base.data.max_level() if player_base.data else 4]
 		var st := player_base.current_stats()
 		var next := player_base.data.get_level(player_base.level + 1) if player_base.can_upgrade() else null
-		stats_text = "HP %d/%d\nDEF %d\nKeep income flat +%.0f/s" % [
+		var cap_now := team_supply_cap(0)
+		var used_now := team_supply_used(0)
+		stats_text = "HP %d/%d\nDEF %d\nSupply %d/%d\nKeep income flat +%.0f/s" % [
 			player_base.hp, player_base.max_hp,
 			st.defence if st else player_base.defence,
+			used_now, cap_now,
 			balance.base_income_per_sec,
 		]
 		if next:
-			stats_text += "\nNext: HP %d  DEF %d" % [next.max_hp, next.defence]
+			var gain := balance.supply_gain_on_base_upgrade(player_base.level)
+			var next_cap := balance.supply_cap_for_base_level(player_base.level + 1)
+			stats_text += "\nNext: HP %d  DEF %d\nSupply cap %d (+%d)" % [
+				next.max_hp, next.defence, next_cap, gain,
+			]
 		can_up = player_base.can_upgrade()
 		cost = player_base.next_upgrade_cost()
 		upgrading = player_base.upgrading
@@ -2095,8 +2155,6 @@ func _refresh_building_info() -> void:
 				stats_text = "HP %d/%d\nATK %d  Range %.0f" % [b.hp, b.max_hp, st2.attack if st2 else 0, st2.attack_range if st2 else 0.0]
 			BuildingData.Kind.MINE:
 				stats_text = "HP %d/%d\nIncome +%.1f/s" % [b.hp, b.max_hp, st2.income_per_sec if st2 else 0.0]
-			BuildingData.Kind.BARRACKS:
-				stats_text = "HP %d/%d\nDeploy CD ×%.2f" % [b.hp, b.max_hp, st2.deploy_cooldown_mult if st2 else 1.0]
 			_:
 				stats_text = "HP %d/%d" % [b.hp, b.max_hp]
 		can_up = b.can_upgrade()

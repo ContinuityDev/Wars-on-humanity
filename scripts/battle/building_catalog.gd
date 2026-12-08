@@ -5,7 +5,6 @@ const PATHS: PackedStringArray = [
 	"res://data/buildings/arrow_tower.tres",
 	"res://data/buildings/wall.tres",
 	"res://data/buildings/gold_mine.tres",
-	"res://data/buildings/barracks.tres",
 ]
 
 const BASE_PATH := "res://data/buildings/base.tres"

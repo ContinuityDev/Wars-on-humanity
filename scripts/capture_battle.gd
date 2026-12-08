@@ -47,7 +47,7 @@ func _run() -> void:
 		"stone_golem", "dwarf_axe", "bow_archer", "cleric",
 	])
 	for unit_id in player_ids:
-		var ok: bool = battle.call("_spawn_unit", unit_id, 0, [], 1)
+		var ok: bool = battle.call("_spawn_unit", unit_id, 0, [], 1, true)
 		if not ok:
 			push_error("player spawn failed %s" % unit_id)
 			quit(2)
@@ -56,7 +56,7 @@ func _run() -> void:
 		"hammer_soldier", "hand_cannoneer", "cleaver_brute",
 	])
 	for unit_id in enemy_ids:
-		var ok2: bool = battle.call("_spawn_unit", unit_id, 1, [], 1)
+		var ok2: bool = battle.call("_spawn_unit", unit_id, 1, [], 1, true)
 		if not ok2:
 			push_error("enemy spawn failed %s" % unit_id)
 			quit(2)

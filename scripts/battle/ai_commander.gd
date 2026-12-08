@@ -35,17 +35,28 @@ func _spend(amount: float) -> void:
 	controller.call("spend_team_gold", team, amount)
 
 
+func _supply_left() -> int:
+	return int(controller.call("team_supply_remaining", team))
+
+
 func _develop(state: Dictionary, minutes: float) -> void:
 	# 1) Save for the first mine — it's the key early economy decision.
 	var mines := _mine_count()
 	var mine_cost := 95.0
+	var supply_left := _supply_left()
+
+	# Supply-capped: spend spare gold on keep upgrades (raises supply) before anything else.
+	if supply_left <= 0 and _gold() >= 80.0:
+		if controller.call("ai_try_structure_upgrade", team):
+			return
+
 	if float(state.get("build_cd", 0.0)) <= 0.0:
 		state["build_cd"] = randf_range(7.0, 11.0)
 		if mines < 1 and minutes >= 0.85 and _gold() >= mine_cost:
 			if controller.call("ai_try_build", team, "gold_mine"):
 				return
 		if mines >= 1 and minutes >= 2.8 and _gold() >= 140.0:
-			# Prefer upgrading the first mine before a second copy.
+			# Prefer upgrading the first mine / keep before a second mine.
 			if controller.call("ai_try_structure_upgrade", team):
 				return
 		if mines < 2 and minutes >= 4.5 and _gold() >= mine_cost + 30.0:
@@ -57,35 +68,47 @@ func _develop(state: Dictionary, minutes: float) -> void:
 		elif minutes < 4.0:
 			wants = PackedStringArray(["gold_mine", "arrow_tower", "wall"])
 		else:
-			wants = PackedStringArray(["barracks", "arrow_tower", "wall", "gold_mine"])
+			wants = PackedStringArray(["arrow_tower", "wall", "gold_mine"])
 		for id in wants:
 			if controller.call("ai_try_build", team, id):
 				return
 
-	# 2) Upgrades/items once a mine exists.
+	# 2) Upgrades/items once a mine exists (keep upgrade raises supply).
 	if float(state.get("upgrade_cd", 0.0)) <= 0.0:
 		state["upgrade_cd"] = randf_range(10.0, 16.0)
 		if minutes >= 2.5 and mines >= 1:
-			if randf() < 0.3:
+			if supply_left <= 2:
+				controller.call("ai_try_structure_upgrade", team)
+			elif randf() < 0.3:
 				controller.call("ai_try_item_upgrade", team)
 			elif randf() < 0.5:
 				controller.call("ai_try_unit_upgrade", team)
 			else:
 				controller.call("ai_try_structure_upgrade", team)
 
-	# 3) Spawn — a few wolf scouts early, then hold gold for mine / quality.
+	# 3) Spawn — wolf opener, then bank for mid/elite prices (steep cost curve).
+	# Never queue units when supply cannot fit them; save or upgrade keep instead.
 	if float(state.get("spawn_cd", 0.0)) <= 0.0:
-		var interval := 7.5 - minutes * 0.2
-		interval = clampf(interval, 3.8, 8.0)
+		var interval := 8.0 - minutes * 0.18
+		interval = clampf(interval, 4.2, 8.5)
 		state["spawn_cd"] = interval
-		# Until the first mine exists, only allow the cheap wolf opener (handled in ai_try_spawn).
+		supply_left = _supply_left()
+		if supply_left <= 0:
+			if _gold() >= 80.0:
+				controller.call("ai_try_structure_upgrade", team)
+			return
+		# Higher reserves so AI can afford mid (~150-340) then elites (500+).
 		var reserve := 18.0
 		if mines < 1:
 			reserve = 18.0 if minutes < 0.9 else 9999.0 # hard stop: save for mine
-		elif minutes < 3.0:
-			reserve = 45.0
+		elif minutes < 2.5:
+			reserve = 70.0
+		elif minutes < 4.5:
+			reserve = 140.0
+		elif minutes < 7.0:
+			reserve = 220.0
 		else:
-			reserve = 35.0
+			reserve = 160.0
 		if _gold() > reserve:
 			controller.call("ai_try_spawn", team, minutes)
 

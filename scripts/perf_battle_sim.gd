@@ -44,7 +44,7 @@ func _run() -> void:
 				if int(battle.call("team_supply_remaining", t)) <= 0:
 					break
 				battle.call("spend_team_gold", t, -250.0)
-				battle.call("_spawn_unit", str(unit_id), t, [], t % 3)
+				battle.call("_spawn_unit", str(unit_id), t, [], t % 3, true)
 
 	await process_frame
 	var map = battle.get("map")

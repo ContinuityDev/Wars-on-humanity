@@ -11,12 +11,7 @@ func _initialize() -> void:
 
 
 func _income_of(battle: Node, team: int) -> float:
-	var bal = battle.get("balance")
-	return (
-		float(bal.base_income_per_sec)
-		+ float(battle.call("_owned_income", team))
-		+ float(battle.call("_tithe_income", team))
-	)
+	return float(battle.call("team_income_per_sec", team))
 
 
 func _park_scouts_on_captures(battle: Node) -> void:

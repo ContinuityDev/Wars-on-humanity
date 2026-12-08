@@ -2,9 +2,15 @@ extends Node
 ## Autoload: persists loadout between title → loadout → battle.
 
 signal loadout_changed
+signal difficulty_changed(difficulty: String)
 
 const MODE_DUEL := "1v1"
 const MODE_FFA4 := "ffa4"
+
+const DIFF_EASY := "easy"
+const DIFF_MEDIUM := "medium"
+const DIFF_HARD := "hard"
+const SETTINGS_PATH := "user://woh_settings.cfg"
 
 var selected_unit_ids: PackedStringArray = PackedStringArray()
 ## unit_id → Array[ItemData] equipped for battle (weapon/armour/accessory).
@@ -12,6 +18,8 @@ var equipment_by_unit: Dictionary = {}
 var balance: BattleBalance
 ## "1v1" (default duel) or "ffa4" (4-player free-for-all).
 var match_mode: String = MODE_DUEL
+## Enemy income multiplier tier. Never applied to the player.
+var difficulty: String = DIFF_MEDIUM
 
 
 func _ready() -> void:
@@ -19,6 +27,7 @@ func _ready() -> void:
 	if balance == null:
 		balance = BattleBalance.new()
 	TeamColors.apply_from_balance(balance)
+	_load_settings()
 	if selected_unit_ids.is_empty():
 		selected_unit_ids = UnitRoster.DEFAULT_LOADOUT.duplicate()
 	_sanitize_loadout()
@@ -33,6 +42,64 @@ func set_match_mode(mode: String) -> void:
 		match_mode = MODE_FFA4
 	else:
 		match_mode = MODE_DUEL
+
+
+func set_difficulty(diff: String) -> void:
+	var next := DIFF_MEDIUM
+	if diff == DIFF_EASY or diff == DIFF_HARD or diff == DIFF_MEDIUM:
+		next = diff
+	if difficulty == next:
+		return
+	difficulty = next
+	_save_settings()
+	difficulty_changed.emit(difficulty)
+
+
+func difficulty_label() -> String:
+	match difficulty:
+		DIFF_EASY:
+			return "Easy"
+		DIFF_HARD:
+			return "Hard"
+		_:
+			return "Medium"
+
+
+func difficulty_short() -> String:
+	match difficulty:
+		DIFF_EASY:
+			return "Easy"
+		DIFF_HARD:
+			return "Hard"
+		_:
+			return "Med"
+
+
+## Multiplier on ALL enemy gold income (keep, mines, captures, tithe). Player always 1.0.
+func enemy_income_multiplier() -> float:
+	match difficulty:
+		DIFF_EASY:
+			return 0.5
+		DIFF_HARD:
+			return 1.5
+		_:
+			return 1.0
+
+
+func _load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS_PATH) != OK:
+		return
+	var d := str(cf.get_value("game", "difficulty", DIFF_MEDIUM)).to_lower()
+	if d == DIFF_EASY or d == DIFF_HARD or d == DIFF_MEDIUM:
+		difficulty = d
+
+
+func _save_settings() -> void:
+	var cf := ConfigFile.new()
+	cf.load(SETTINGS_PATH) # preserve other keys if any
+	cf.set_value("game", "difficulty", difficulty)
+	cf.save(SETTINGS_PATH)
 
 
 func _sanitize_loadout() -> void:

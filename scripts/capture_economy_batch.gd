@@ -69,9 +69,9 @@ func _run() -> void:
 	money[0] = 2.0 * 60.0 - 9.0 * 3.0
 	money[1] = 2.0 * 60.0 - 9.0 * 2.0
 	for _i in 4:
-		battle.call("_spawn_unit", "goblin_wolf_rider", 0, [], _i % 3)
+		battle.call("_spawn_unit", "goblin_wolf_rider", 0, [], _i % 3, true)
 	for _i in 3:
-		battle.call("_spawn_unit", "goblin_wolf_rider", 1, [], _i % 3)
+		battle.call("_spawn_unit", "goblin_wolf_rider", 1, [], _i % 3, true)
 	await process_frame
 	var cps = battle.get("_capture_points")
 	if cps.size() > 0:
