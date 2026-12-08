@@ -92,7 +92,7 @@ func bonus_text(item_id: String, level: int) -> String:
 		ITEM_BANNER:
 			return "+%.0f%% dmg near keep" % (5.0 * float(level))
 		ITEM_TITHE:
-			return "+%.1f gold/s" % (0.4 * float(level))
+			return "+%.1f gold/s" % (1.0 * float(level))
 		_:
 			return ""
 
@@ -130,7 +130,8 @@ func apply_to_unit(eff: EffectiveStats, levels: Dictionary, stats: UnitStats) ->
 
 
 func tithe_income(levels: Dictionary) -> float:
-	return 0.4 * float(int(levels.get(ITEM_TITHE, 0)))
+	## Stronger mid/late tithe so economy isn't forever-flat after the slow open.
+	return 1.0 * float(int(levels.get(ITEM_TITHE, 0)))
 
 
 func banner_damage_mult(levels: Dictionary) -> float:

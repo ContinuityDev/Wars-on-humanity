@@ -26,32 +26,53 @@ extends Resource
 @export var move_speed_scale: float = 1.22
 
 @export_group("Economy")
-## Start broke — flat keep income + mines/captures snowball. No gold cap.
+## Start broke — slow open, then mines/captures/keep ramp snowball mid/late.
 @export var starting_money: int = 0
-## Flat keep income (does not scale with base upgrades). Slow early game.
+## Keep income at match start (ramps via keep_income_at_time).
 @export var base_income_per_sec: float = 2.0
+## Keep income after keep_income_ramp_sec seconds.
+@export var keep_income_late_per_sec: float = 7.0
+@export var keep_income_ramp_sec: float = 600.0
 @export var starting_max_money: int = 0
 @export var income_mult_by_level: PackedFloat32Array = PackedFloat32Array([1.0, 1.0, 1.0, 1.0, 1.0])
 @export var max_money_by_level: PackedInt32Array = PackedInt32Array([0, 0, 0, 0, 0])
-@export var economy_upgrade_costs: PackedInt32Array = PackedInt32Array([120, 220, 360, 520])
+@export var economy_upgrade_costs: PackedInt32Array = PackedInt32Array([140, 260, 420, 620, 880, 1200, 1600])
 @export var bounty_cost_ratio: float = 0.35
 @export var bounty_min: int = 6
 @export var bounty_max: int = 55
+## Subtle catch-up when army value is well behind the strongest rival.
+@export var catch_up_threshold: float = 0.65
+@export var catch_up_income_mult: float = 1.12
+## Leader's capture income is scaled down (anti-snowball).
+@export var leader_capture_income_mult: float = 0.72
 
 @export_group("Deploy")
 @export var deploy_cooldown_mult: float = 1.15
 @export var min_deploy_cooldown: float = 1.5
 @export var max_deploy_cooldown: float = 8.0
-@export var max_player_units_alive: int = 40
-@export var max_enemy_units_alive: int = 40
+@export var max_player_units_alive: int = 120
+@export var max_enemy_units_alive: int = 120
 @export var loadout_size: int = 8
 @export var rally_offset_x: float = 110.0
-## Soft army size: each unit spends supply. Keep (base) levels raise the cap.
+## Soft army size: each unit spends supply. Keep levels + mines/captures/time raise the cap.
 @export var base_supply_cap: int = 20
-## Index 0 = keep Lv1 (usually 0). Index 1 = bonus when reaching Lv2, etc.
-@export var base_supply_bonus_by_level: PackedInt32Array = PackedInt32Array([0, 5, 5, 6])
+## Index 0 = keep Lv1 (usually 0). Index 1 = bonus when reaching Lv2, etc. (8 keep levels → ~80).
+@export var base_supply_bonus_by_level: PackedInt32Array = PackedInt32Array([0, 6, 7, 8, 9, 10, 10, 12])
+@export var mine_supply_bonus: int = 3
+@export var capture_supply_bonus: int = 2
+## After this many seconds, +1 supply every supply_time_interval_sec (capped).
+@export var supply_time_start_sec: float = 180.0
+@export var supply_time_interval_sec: float = 60.0
+@export var supply_time_bonus_cap: int = 12
 ## Legacy unused — supply now comes from the keep, not Barracks.
 @export var barracks_supply_bonus: int = 0
+
+@export_group("Anti-snowball")
+@export var home_aura_radius: float = 320.0
+@export var home_aura_attack: int = 6
+@export var home_aura_defence: int = 8
+@export var early_grace_sec: float = 90.0
+@export var early_grace_structure_damage_mult: float = 0.45
 
 @export_group("Enemy AI")
 ## Legacy unused — enemy spends `enemy_money` only (same economy as player).
@@ -100,8 +121,33 @@ extends Resource
 
 
 func income_for_level(_level: int) -> float:
-	## Keep income is flat; level no longer multiplies gold/s.
 	return base_income_per_sec
+
+
+## Keep gold/s ramps from base_income_per_sec → keep_income_late_per_sec over the match.
+func keep_income_at_time(match_time_sec: float) -> float:
+	var t := clampf(match_time_sec / maxf(1.0, keep_income_ramp_sec), 0.0, 1.0)
+	# Ease-in so the first ~2–3 minutes stay close to the open, then climb.
+	var eased := t * t
+	return lerpf(base_income_per_sec, keep_income_late_per_sec, eased)
+
+
+## Captures pay little early, full value mid/late (slow start, not forever-flat).
+func capture_income_mult_at_time(match_time_sec: float) -> float:
+	if match_time_sec < 180.0:
+		return 0.2
+	if match_time_sec < 360.0:
+		return lerpf(0.2, 0.9, (match_time_sec - 180.0) / 180.0)
+	return lerpf(0.9, 1.7, clampf((match_time_sec - 360.0) / 240.0, 0.0, 1.0))
+
+
+## Mines also ramp — first mine is a decision, not an instant boom.
+func mine_income_mult_at_time(match_time_sec: float) -> float:
+	if match_time_sec < 180.0:
+		return 0.4
+	if match_time_sec < 360.0:
+		return lerpf(0.4, 1.05, (match_time_sec - 180.0) / 180.0)
+	return lerpf(1.05, 1.55, clampf((match_time_sec - 360.0) / 240.0, 0.0, 1.0))
 
 
 func max_money_for_level(_level: int) -> int:

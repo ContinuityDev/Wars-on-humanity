@@ -1,0 +1,7 @@
+INCOME_CURVE AI-vs-AI (Medium) — measured
+0m  avg=2.00  (P 2.00 / E 2.00)
+3m  avg=3.89  (P 4.11 / E 3.67)
+6m  avg=10.14 (P 6.98 / E 13.30)
+10m avg=16.30 (P 11.65 / E 20.95)
+
+Target was ~2 / ~4 / 8-10 / 15-20.

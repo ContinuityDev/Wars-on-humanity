@@ -110,6 +110,8 @@ var _minimap_cd: float = 0.0
 var _deploy_ui_cd: float = 0.0
 var _income_cache: Dictionary = {} ## team -> float
 var _income_cache_cd: float = 0.0
+var _home_aura_cd: float = 0.0
+var _grace_active: bool = false
 var _bottom_tab: String = "units"
 var _base_data: BuildingData
 var _selected_building: BattleBuilding = null
@@ -279,8 +281,8 @@ func _spawn_capture_points() -> void:
 			pos = map.nearest_walkable_world(pos)
 		var cp := CapturePoint.new()
 		world.add_child(cp)
-		# Slower income ramp: longer captures, smaller payout.
-		cp.setup("cp_%d" % i, pos, 52.0, 5.5, 1.25)
+		# Meaningful capture income mid-game (leader penalty applied in team_income_per_sec).
+		cp.setup("cp_%d" % i, pos, 52.0, 4.8, 2.5)
 		_capture_points.append(cp)
 
 
@@ -804,6 +806,8 @@ func _process(delta: float) -> void:
 		_deploy_cds[unit_id] = maxf(0.0, float(_deploy_cds[unit_id]) - delta)
 
 	_tick_all_ai(delta)
+	_update_home_aura(delta)
+	_update_early_grace()
 	_refresh_hud()
 	_deploy_ui_cd -= delta
 	if _deploy_ui_cd <= 0.0:
@@ -816,29 +820,128 @@ func _process(delta: float) -> void:
 	_prune_selection()
 
 
-func _owned_income(team: int) -> float:
-	## Mines + captures only. Keep flat income is added separately (does not scale).
-	## Raw (pre-difficulty) value — cached.
-	if _income_cache.has(team):
-		return float(_income_cache[team])
+func _update_home_aura(delta: float) -> void:
+	_home_aura_cd -= delta
+	if _home_aura_cd > 0.0:
+		return
+	_home_aura_cd = 0.45
+	var radius := balance.home_aura_radius if balance else 320.0
+	var atk := balance.home_aura_attack if balance else 6
+	var deff := balance.home_aura_defence if balance else 8
+	for u in get_tree().get_nodes_in_group("battle_units"):
+		if not (u is CharacterActor) or (u as CharacterActor).is_dead:
+			continue
+		var actor: CharacterActor = u
+		var t := int(actor.get("team"))
+		if t < 0 or t >= team_bases.size():
+			continue
+		var keep: BattleBase = team_bases[t]
+		if keep == null or not is_instance_valid(keep) or keep.is_dead:
+			continue
+		if actor.global_position.distance_to(keep.global_position) <= radius:
+			actor.apply_attack_bonus(atk, 0.55)
+			actor.apply_defence_bonus(deff, 0.55)
+
+
+func _update_early_grace() -> void:
+	var want := match_time < (balance.early_grace_sec if balance else 90.0)
+	if want == _grace_active and match_time > 0.5:
+		return
+	_grace_active = want
+	var mult := balance.early_grace_structure_damage_mult if (balance and want) else 1.0
+	for b in team_bases:
+		if b and is_instance_valid(b):
+			b.set_meta("structure_damage_mult", mult)
+	for n in get_tree().get_nodes_in_group("battle_buildings"):
+		if n is BattleBuilding and is_instance_valid(n):
+			n.set_meta("structure_damage_mult", mult)
+
+
+func _mine_income(team: int) -> float:
+	var total := 0.0
+	for n in get_tree().get_nodes_in_group("battle_buildings"):
+		if n is BattleBuilding:
+			var b: BattleBuilding = n
+			if not b.is_dead and b.team == team and b.data and b.data.kind == BuildingData.Kind.MINE:
+				var st := b.current_stats()
+				if st:
+					total += st.income_per_sec
+	return total
+
+
+func _capture_income_raw(team: int) -> float:
 	var total := 0.0
 	for cp in _capture_points:
 		if cp is CapturePoint and (cp as CapturePoint).owner_team == team:
 			total += (cp as CapturePoint).income_per_sec
-	for n in get_tree().get_nodes_in_group("battle_buildings"):
-		if n is BattleBuilding:
-			var b: BattleBuilding = n
-			if not b.is_dead and b.team == team:
-				var st := b.current_stats()
-				if st:
-					total += st.income_per_sec
+	return total
+
+
+func _owned_income(team: int) -> float:
+	## Mines + captures (pre leader/catch-up). Cached briefly.
+	if _income_cache.has(team):
+		return float(_income_cache[team])
+	var total := _mine_income(team) + _capture_income_raw(team)
 	_income_cache[team] = total
 	return total
 
 
-## Full gold/s for a team after difficulty (enemy only).
+func _team_army_value(team: int) -> float:
+	var v := 0.0
+	for u in get_tree().get_nodes_in_group("battle_units"):
+		if u is CharacterActor and not (u as CharacterActor).is_dead and int(u.get("team")) == team:
+			var a: CharacterActor = u
+			if a.stats:
+				v += float(a.stats.cost)
+	return v
+
+
+func _is_income_leader(team: int) -> bool:
+	var my := _capture_income_raw(team) + _mine_income(team)
+	for t in team_count:
+		if t == team:
+			continue
+		if t >= team_bases.size():
+			continue
+		var b: BattleBase = team_bases[t]
+		if b == null or not is_instance_valid(b) or b.is_dead:
+			continue
+		var other := _capture_income_raw(t) + _mine_income(t)
+		if other > my + 0.05:
+			return false
+	# Tied or sole leader — treat as leader if anyone else is alive.
+	var rivals := 0
+	for t2 in team_count:
+		if t2 == team:
+			continue
+		if t2 < team_bases.size() and team_bases[t2] and is_instance_valid(team_bases[t2]) and not team_bases[t2].is_dead:
+			rivals += 1
+	return rivals > 0 and my > 0.0
+
+
+func _catch_up_mult(team: int) -> float:
+	var my := _team_army_value(team)
+	var best := my
+	for t in team_count:
+		if t == team:
+			continue
+		best = maxf(best, _team_army_value(t))
+	if best <= 40.0:
+		return 1.0
+	if my / best <= balance.catch_up_threshold:
+		return balance.catch_up_income_mult
+	return 1.0
+
+
+## Full gold/s: keep ramp + mines + captures (leader penalty) + tithe + catch-up; difficulty on AI.
 func team_income_per_sec(team: int) -> float:
-	var raw := balance.base_income_per_sec + _owned_income(team) + _tithe_income(team)
+	var keep := balance.keep_income_at_time(match_time)
+	var mines := _mine_income(team) * balance.mine_income_mult_at_time(match_time)
+	var caps := _capture_income_raw(team) * balance.capture_income_mult_at_time(match_time)
+	if _is_income_leader(team):
+		caps *= balance.leader_capture_income_mult
+	var raw := keep + mines + caps + _tithe_income(team)
+	raw *= _catch_up_mult(team)
 	if team > 0:
 		raw *= GameState.enemy_income_multiplier()
 	return raw
@@ -1257,15 +1360,29 @@ func team_supply_used(team: int) -> int:
 
 
 func team_supply_cap(team: int) -> int:
-	## Supply comes from the keep level (Barracks removed).
+	## Keep levels + mines + captures + gentle late-game time bonus (no forever hard cap).
 	var level := 1
 	if team >= 0 and team < team_bases.size():
 		var keep: BattleBase = team_bases[team]
 		if keep and is_instance_valid(keep) and not keep.is_dead:
 			level = keep.level
-	if balance:
-		return balance.supply_cap_for_base_level(level)
-	return 20
+	var cap := balance.supply_cap_for_base_level(level) if balance else 20
+	var mines := 0
+	for n in get_tree().get_nodes_in_group("battle_buildings"):
+		if n is BattleBuilding:
+			var b: BattleBuilding = n
+			if not b.is_dead and b.team == team and b.data and b.data.kind == BuildingData.Kind.MINE:
+				mines += 1
+	cap += mines * (balance.mine_supply_bonus if balance else 3)
+	var caps := 0
+	for cp in _capture_points:
+		if cp is CapturePoint and (cp as CapturePoint).owner_team == team:
+			caps += 1
+	cap += caps * (balance.capture_supply_bonus if balance else 2)
+	if balance and match_time > balance.supply_time_start_sec:
+		var ticks := int((match_time - balance.supply_time_start_sec) / maxf(1.0, balance.supply_time_interval_sec))
+		cap += mini(balance.supply_time_bonus_cap, maxi(0, ticks))
+	return cap
 
 
 func team_supply_remaining(team: int) -> int:
@@ -1743,7 +1860,8 @@ func _refresh_hud() -> void:
 		_hud_money_shown = money_i
 		money_label.text = "Gold %d" % money_i
 	var income := team_income_per_sec(0)
-	income_label.text = "Keep +%.0f/s" % income
+	var keep_only := balance.keep_income_at_time(match_time)
+	income_label.text = "+%.0f/s (keep %.0f)" % [income, keep_only]
 	_ensure_supply_label()
 	if _supply_label:
 		var supply_txt := "Supply %d/%d" % [team_supply_used(0), team_supply_cap(0)]
@@ -2133,17 +2251,18 @@ func _refresh_building_info() -> void:
 		var next := player_base.data.get_level(player_base.level + 1) if player_base.can_upgrade() else null
 		var cap_now := team_supply_cap(0)
 		var used_now := team_supply_used(0)
-		stats_text = "HP %d/%d\nDEF %d\nSupply %d/%d\nKeep income flat +%.0f/s" % [
+		stats_text = "HP %d/%d\nDEF %d  ATK %d\nSupply %d/%d\nKeep income +%.1f/s" % [
 			player_base.hp, player_base.max_hp,
 			st.defence if st else player_base.defence,
+			st.attack if st else 0,
 			used_now, cap_now,
-			balance.base_income_per_sec,
+			balance.keep_income_at_time(match_time),
 		]
 		if next:
 			var gain := balance.supply_gain_on_base_upgrade(player_base.level)
 			var next_cap := balance.supply_cap_for_base_level(player_base.level + 1)
-			stats_text += "\nNext: HP %d  DEF %d\nSupply cap %d (+%d)" % [
-				next.max_hp, next.defence, next_cap, gain,
+			stats_text += "\nNext: HP %d  DEF %d  ATK %d\nSupply from keep %d (+%d)" % [
+				next.max_hp, next.defence, next.attack, next_cap, gain,
 			]
 		can_up = player_base.can_upgrade()
 		cost = player_base.next_upgrade_cost()

@@ -93,6 +93,9 @@ func heal(amount: int) -> void:
 func take_damage(amount: int, is_special: bool = false, source: Node = null) -> int:
 	if is_dead or amount <= 0:
 		return 0
+	## Early-game structure grace / other damage scales via meta.
+	if has_meta("structure_damage_mult"):
+		amount = maxi(1, int(round(float(amount) * float(get_meta("structure_damage_mult")))))
 	hp = maxi(0, hp - amount)
 	damaged.emit(amount, is_special)
 	hp_changed.emit(hp, max_hp)

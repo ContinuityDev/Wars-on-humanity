@@ -1,0 +1,1 @@
+PERF_LATE avg=6.88ms p95=7.00ms worst=7.10ms frames=872 over33=0 (65/65 supply both sides)

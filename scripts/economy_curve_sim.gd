@@ -1,5 +1,5 @@
 extends SceneTree
-## Fast-forward AI-vs-AI and sample team income at 0/2/5/10 minutes.
+## Fast-forward AI-vs-AI and sample team income at 0/3/6/10 minutes.
 
 
 func _gs() -> Node:
@@ -43,6 +43,7 @@ func _run() -> void:
 	var gs := _gs()
 	if gs:
 		gs.call("set_match_mode", "1v1")
+		gs.call("set_difficulty", "medium")
 	if change_scene_to_file("res://scenes/battle.tscn") != OK:
 		quit(1)
 		return
@@ -53,71 +54,54 @@ func _run() -> void:
 		quit(1)
 		return
 	battle.set("paused", false)
-	# AI-vs-AI: also command team 0.
-	var commanders: Dictionary = battle.get("_ai_commanders")
-	var states: Dictionary = battle.get("_ai_states")
-	if not commanders.has(0):
-		var cmd0 := AiCommander.new()
-		cmd0.configure(battle, 0)
-		commanders[0] = cmd0
-		states[0] = {"spawn_cd": 1.0, "build_cd": 3.0, "upgrade_cd": 12.0, "order_cd": 1.0}
+	# True AI-vs-AI: also drive team 0 with AiCommander (player seat).
+	var cmd0 := AiCommander.new()
+	cmd0.configure(battle, 0)
+	var st0: Dictionary = {}
 
-	var checkpoints := [0.0, 120.0, 300.0, 600.0]
-	var labels := ["0m", "2m", "5m", "10m"]
-	var next_i := 0
-	var sim_t := 0.0
-	var step_i := 0
-	while next_i < checkpoints.size():
-		var target: float = checkpoints[next_i]
-		while sim_t + 0.001 < target:
-			var dt := mini(1.0, target - sim_t)
-			sim_t += dt
-			step_i += 1
-			battle.set("match_time", sim_t)
-			battle.set("_income_cache_cd", 0.0)
-			battle.set("_income_cache", {})
-			var money: Array = battle.get("team_money")
-			for t in int(battle.get("team_count")):
-				var bases = battle.get("team_bases")
-				if t >= bases.size():
-					continue
-				var base_n = bases[t]
-				if base_n == null or not is_instance_valid(base_n) or base_n.is_dead:
-					continue
-				money[t] = float(money[t]) + _income_of(battle, t) * dt
-			# Tick every living team's commander (AI vs AI).
-			var bases2 = battle.get("team_bases")
-			for t in int(battle.get("team_count")):
-				if t >= bases2.size():
-					continue
-				var b = bases2[t]
-				if b == null or not is_instance_valid(b) or b.is_dead:
-					continue
-				var cmd = commanders.get(t)
-				var st: Dictionary = states.get(t, {})
-				if cmd:
-					cmd.tick(dt, st)
-					states[t] = st
-			# Keep scouts on capture points so income curve reflects typical early grabs.
-			if step_i % 5 == 0:
+	var marks := {0: null, 180: null, 360: null, 600: null}
+	var next_keys: Array = marks.keys()
+	next_keys.sort()
+	var ki := 0
+	var step := 1.0
+	var elapsed := 0.0
+	while ki < next_keys.size():
+		var target: float = float(next_keys[ki])
+		while elapsed + 0.001 < target:
+			battle._process(step)
+			cmd0.tick(step, st0)
+			elapsed += step
+			if int(elapsed) % 20 == 0:
 				_park_scouts_on_captures(battle)
-			if step_i % 4 == 0:
 				await process_frame
 		battle.set("_income_cache_cd", 0.0)
 		battle.set("_income_cache", {})
-		var i0 := _income_of(battle, 0)
-		var i1 := _income_of(battle, 1)
+		var p := _income_of(battle, 0)
+		var e := _income_of(battle, 1)
+		marks[next_keys[ki]] = {"player": p, "enemy": e, "avg": (p + e) * 0.5}
 		print(
-			"curve %s player=%.2f/s enemy=%.2f/s avg=%.2f/s gold=%d/%d units=%d/%d mines=%d/%d"
+			"CURVE %dm player=%.2f enemy=%.2f avg=%.2f supply=%d/%d e_sup=%d/%d"
 			% [
-				labels[next_i], i0, i1, (i0 + i1) * 0.5,
-				int(battle.call("team_gold", 0)), int(battle.call("team_gold", 1)),
-				int(battle.call("_count_team", 0)), int(battle.call("_count_team", 1)),
-				int(battle.call("ai_building_count", 0, "gold_mine")),
-				int(battle.call("ai_building_count", 1, "gold_mine")),
+				int(target / 60.0),
+				p,
+				e,
+				(p + e) * 0.5,
+				int(battle.call("team_supply_used", 0)),
+				int(battle.call("team_supply_cap", 0)),
+				int(battle.call("team_supply_used", 1)),
+				int(battle.call("team_supply_cap", 1)),
 			]
 		)
-		next_i += 1
+		ki += 1
 
-	print("economy_curve_done")
+	var out := "INCOME_CURVE AI-vs-AI (Medium)\n"
+	for k in next_keys:
+		var m: Dictionary = marks[k]
+		out += "%dm  avg=%.2f  (P %.2f / E %.2f)\n" % [int(k / 60.0), m.avg, m.player, m.enemy]
+	DirAccess.make_dir_recursive_absolute("res://artifacts")
+	var f := FileAccess.open("res://artifacts/income_curve_comeback.txt", FileAccess.WRITE)
+	f.store_string(out)
+	f.close()
+	print(out)
+	print("ECONOMY_CURVE_DONE")
 	quit(0)

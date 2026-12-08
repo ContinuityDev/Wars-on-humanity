@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="BuildingData" load_steps=6 format=3]
+[gd_resource type="Resource" script_class="BuildingData" load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/battle/building_data.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/battle/building_level_stats.gd" id="2"]
@@ -6,13 +6,13 @@
 [sub_resource type="Resource" id="L1"]
 script = ExtResource("2")
 texture_path = "res://assets/buildings/base_castle/level_1.png"
-max_hp = 1200
-defence = 8
+max_hp = 1400
+defence = 10
 upgrade_cost_from_prev = 0
 upgrade_time = 0.0
-attack = 0
-attack_range = 0
-attack_cooldown = 1.0
+attack = 18
+attack_range = 220.0
+attack_cooldown = 1.15
 income_per_sec = 0.0
 deploy_cooldown_mult = 1.0
 display_scale = 0.3575
@@ -20,13 +20,13 @@ display_scale = 0.3575
 [sub_resource type="Resource" id="L2"]
 script = ExtResource("2")
 texture_path = "res://assets/buildings/base_castle/level_2.png"
-max_hp = 1800
+max_hp = 2000
 defence = 14
 upgrade_cost_from_prev = 140
 upgrade_time = 2.5
-attack = 0
-attack_range = 0
-attack_cooldown = 1.0
+attack = 26
+attack_range = 240.0
+attack_cooldown = 1.05
 income_per_sec = 0.0
 deploy_cooldown_mult = 0.95
 display_scale = 0.403
@@ -34,13 +34,13 @@ display_scale = 0.403
 [sub_resource type="Resource" id="L3"]
 script = ExtResource("2")
 texture_path = "res://assets/buildings/base_castle/level_3.png"
-max_hp = 2600
+max_hp = 2800
 defence = 20
 upgrade_cost_from_prev = 260
 upgrade_time = 3.0
-attack = 0
-attack_range = 0
-attack_cooldown = 1.0
+attack = 36
+attack_range = 260.0
+attack_cooldown = 0.95
 income_per_sec = 0.0
 deploy_cooldown_mult = 0.9
 display_scale = 0.455
@@ -48,27 +48,83 @@ display_scale = 0.455
 [sub_resource type="Resource" id="L4"]
 script = ExtResource("2")
 texture_path = "res://assets/buildings/base_castle/level_4.png"
-max_hp = 3600
+max_hp = 3800
 defence = 28
 upgrade_cost_from_prev = 420
 upgrade_time = 3.5
-attack = 0
-attack_range = 0
-attack_cooldown = 1.0
+attack = 48
+attack_range = 280.0
+attack_cooldown = 0.88
 income_per_sec = 0.0
 deploy_cooldown_mult = 0.85
 display_scale = 0.507
+
+[sub_resource type="Resource" id="L5"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/base_castle/level_4.png"
+max_hp = 5000
+defence = 34
+upgrade_cost_from_prev = 620
+upgrade_time = 4.0
+attack = 62
+attack_range = 300.0
+attack_cooldown = 0.82
+income_per_sec = 0.0
+deploy_cooldown_mult = 0.8
+display_scale = 0.54
+
+[sub_resource type="Resource" id="L6"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/base_castle/level_4.png"
+max_hp = 6400
+defence = 40
+upgrade_cost_from_prev = 880
+upgrade_time = 4.5
+attack = 78
+attack_range = 320.0
+attack_cooldown = 0.76
+income_per_sec = 0.0
+deploy_cooldown_mult = 0.76
+display_scale = 0.57
+
+[sub_resource type="Resource" id="L7"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/base_castle/level_4.png"
+max_hp = 8000
+defence = 48
+upgrade_cost_from_prev = 1200
+upgrade_time = 5.0
+attack = 96
+attack_range = 340.0
+attack_cooldown = 0.7
+income_per_sec = 0.0
+deploy_cooldown_mult = 0.72
+display_scale = 0.6
+
+[sub_resource type="Resource" id="L8"]
+script = ExtResource("2")
+texture_path = "res://assets/buildings/base_castle/level_4.png"
+max_hp = 10000
+defence = 56
+upgrade_cost_from_prev = 1600
+upgrade_time = 5.5
+attack = 118
+attack_range = 360.0
+attack_cooldown = 0.65
+income_per_sec = 0.0
+deploy_cooldown_mult = 0.68
+display_scale = 0.63
 
 [resource]
 script = ExtResource("1")
 building_id = "base"
 display_name = "Base"
-description = "Your keep. Upgrades raise HP, defence, and supply cap. Income comes from mines and captures."
+description = "Your keep. Upgrades raise HP, defence, garrison firepower, and supply cap."
 kind = 4
 cost = 0
 footprint = Vector2i(2, 2)
 native_facing = 0
-levels = Array[ExtResource("2")]([SubResource("L1"), SubResource("L2"), SubResource("L3"), SubResource("L4")])
+levels = Array[ExtResource("2")]([SubResource("L1"), SubResource("L2"), SubResource("L3"), SubResource("L4"), SubResource("L5"), SubResource("L6"), SubResource("L7"), SubResource("L8")])
 place_near_base = false
 place_near_capture = false
 place_radius = 0

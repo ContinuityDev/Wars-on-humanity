@@ -55,11 +55,14 @@ func _develop(state: Dictionary, minutes: float) -> void:
 		if mines < 1 and minutes >= 0.85 and _gold() >= mine_cost:
 			if controller.call("ai_try_build", team, "gold_mine"):
 				return
-		if mines >= 1 and minutes >= 2.8 and _gold() >= 140.0:
-			# Prefer upgrading the first mine / keep before a second mine.
+		if mines >= 1 and minutes >= 2.5 and _gold() >= 140.0:
+			# Prefer upgrading mine / keep (supply + garrison) before a second mine.
 			if controller.call("ai_try_structure_upgrade", team):
 				return
-		if mines < 2 and minutes >= 4.5 and _gold() >= mine_cost + 30.0:
+		if mines < 2 and minutes >= 4.0 and _gold() >= mine_cost + 30.0:
+			if controller.call("ai_try_build", team, "gold_mine"):
+				return
+		if mines < 3 and minutes >= 7.0 and _gold() >= mine_cost + 80.0:
 			if controller.call("ai_try_build", team, "gold_mine"):
 				return
 		var wants: PackedStringArray
@@ -68,20 +71,20 @@ func _develop(state: Dictionary, minutes: float) -> void:
 		elif minutes < 4.0:
 			wants = PackedStringArray(["gold_mine", "arrow_tower", "wall"])
 		else:
-			wants = PackedStringArray(["arrow_tower", "wall", "gold_mine"])
+			wants = PackedStringArray(["gold_mine", "arrow_tower", "wall"])
 		for id in wants:
 			if controller.call("ai_try_build", team, id):
 				return
 
-	# 2) Upgrades/items once a mine exists (keep upgrade raises supply).
+	# 2) Upgrades/items once a mine exists (keep upgrade raises supply + turret).
 	if float(state.get("upgrade_cd", 0.0)) <= 0.0:
-		state["upgrade_cd"] = randf_range(10.0, 16.0)
-		if minutes >= 2.5 and mines >= 1:
-			if supply_left <= 2:
+		state["upgrade_cd"] = randf_range(8.0, 14.0)
+		if minutes >= 2.2 and mines >= 1:
+			if supply_left <= 4 or minutes >= 5.0:
 				controller.call("ai_try_structure_upgrade", team)
-			elif randf() < 0.3:
+			elif randf() < 0.28:
 				controller.call("ai_try_item_upgrade", team)
-			elif randf() < 0.5:
+			elif randf() < 0.45:
 				controller.call("ai_try_unit_upgrade", team)
 			else:
 				controller.call("ai_try_structure_upgrade", team)

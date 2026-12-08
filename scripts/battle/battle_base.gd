@@ -18,6 +18,7 @@ var level: int = 1
 var upgrading: bool = false
 var upgrade_time_left: float = 0.0
 var upgrade_time_total: float = 0.0
+var attack_cd: float = 0.0
 
 var _sprite: Sprite2D
 var _hp_bar: ProgressBar
@@ -119,13 +120,61 @@ func contains_point(world_pos: Vector2) -> bool:
 
 func _process(delta: float) -> void:
 	super._process(delta)
-	if is_dead or not upgrading:
+	if is_dead:
 		return
-	upgrade_time_left = maxf(0.0, upgrade_time_left - delta)
-	if _upgrade_bar:
-		_upgrade_bar.value = upgrade_time_total - upgrade_time_left
-	if upgrade_time_left <= 0.0:
-		_finish_upgrade()
+	if upgrading:
+		upgrade_time_left = maxf(0.0, upgrade_time_left - delta)
+		if _upgrade_bar:
+			_upgrade_bar.value = upgrade_time_total - upgrade_time_left
+		if upgrade_time_left <= 0.0:
+			_finish_upgrade()
+		return
+	# Garrison / keep turret — scales with base level stats.
+	attack_cd = maxf(0.0, attack_cd - delta)
+	var stats := current_stats()
+	if stats and stats.attack > 0 and attack_cd <= 0.0:
+		_keep_try_shot(stats)
+
+
+func _keep_try_shot(stats: BuildingLevelStats) -> void:
+	var best: Combatant = null
+	var best_d := stats.attack_range
+	var nearby: Array = []
+	var map_n := get_parent().get_node_or_null("BattleMap") if get_parent() else null
+	if map_n != null and map_n.has_method("spatial_query"):
+		nearby = map_n.call("spatial_query", global_position, stats.attack_range)
+	else:
+		nearby = get_tree().get_nodes_in_group("battle_units")
+	for n in nearby:
+		if not (n is CharacterActor):
+			continue
+		var u: CharacterActor = n
+		if u.is_dead or int(u.get("team")) == team:
+			continue
+		var d := global_position.distance_to(u.global_position)
+		if d < best_d:
+			best_d = d
+			best = u
+	if best == null:
+		return
+	attack_cd = maxf(0.35, stats.attack_cooldown)
+	var dmg := DamageFormula.physical_damage(float(stats.attack), best.get_defence())
+	best.take_damage(dmg, false, self)
+	_spawn_keep_bolt(best.global_position)
+
+
+func _spawn_keep_bolt(to: Vector2) -> void:
+	var bolt := ColorRect.new()
+	bolt.size = Vector2(10, 4)
+	bolt.color = TeamColors.projectile(team, false)
+	var parent: Node = get_tree().current_scene
+	if parent and parent.get_node_or_null("World/Projectiles"):
+		parent = parent.get_node("World/Projectiles")
+	parent.add_child(bolt)
+	bolt.global_position = global_position + Vector2(0, -40)
+	var tw := bolt.create_tween()
+	tw.tween_property(bolt, "global_position", to, 0.16)
+	tw.tween_callback(bolt.queue_free)
 
 
 func _finish_upgrade() -> void:
