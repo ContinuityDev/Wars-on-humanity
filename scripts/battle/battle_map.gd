@@ -507,12 +507,13 @@ func _bake_visuals() -> void:
 					col = Color(0.14, 0.30, 0.12, 1.0) # fringe tuft
 			low.set_pixel(x, y, col)
 
-	var cs := int(cell_size)
-	low.resize(size_cells.x * cs, size_cells.y * cs, Image.INTERPOLATE_NEAREST)
+	# Keep 1px/cell and scale the sprite — a full-world pixel bake
+	# (e.g. 8400×3300) exceeds WebGL MAX_TEXTURE_SIZE and blanks the field.
 	var tex := ImageTexture.create_from_image(low)
 	_sprite = Sprite2D.new()
 	_sprite.texture = tex
 	_sprite.centered = false
 	_sprite.position = origin
+	_sprite.scale = Vector2(cell_size, cell_size)
 	_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_sprite)
