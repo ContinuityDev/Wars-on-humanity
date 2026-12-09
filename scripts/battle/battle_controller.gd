@@ -140,11 +140,13 @@ const MINIMAP_OPEN_TOP := -378.0
 const MINIMAP_OPEN_BOTTOM := -258.0
 const MINIMAP_CLOSED_TOP := -130.0
 const MINIMAP_CLOSED_BOTTOM := -12.0
-## Sit fully above the open bottom panel (top at -248) with a clear gap.
-const BUILDING_INFO_OPEN_TOP := -520.0
-const BUILDING_INFO_OPEN_BOTTOM := -268.0
+## When the bottom panel is closed, dock keep/building info bottom-left.
 const BUILDING_INFO_CLOSED_TOP := -190.0
 const BUILDING_INFO_CLOSED_BOTTOM := -18.0
+## When the bottom panel is open, dock under the top bar so tabs stay free.
+const BUILDING_INFO_TOPDOCK_TOP := 56.0
+const BUILDING_INFO_TOPDOCK_BOTTOM := 268.0
+const BUILDING_INFO_WIDTH := 228.0
 ## Mouse travel below this stays a click (deselect / pick / order); above becomes drag.
 const CLICK_DRAG_THRESHOLD_PX := 8.0
 const FORMATION_MIN_SPACING_MULT := 0.55
@@ -581,13 +583,21 @@ func _layout_minimap_and_building_info() -> void:
 	if building_info:
 		if _place_data != null:
 			building_info.visible = false
-		# Sit above the bottom panel when it's open; near the bottom edge when closed.
-		building_info.offset_top = BUILDING_INFO_OPEN_TOP if panel_up else BUILDING_INFO_CLOSED_TOP
-		building_info.offset_bottom = BUILDING_INFO_OPEN_BOTTOM if panel_up else BUILDING_INFO_CLOSED_BOTTOM
 		building_info.clip_contents = true
-		# Keep a compact left column so Research/Units tabs stay clickable.
+		building_info.custom_maximum_size = Vector2(BUILDING_INFO_WIDTH, 220.0)
 		building_info.offset_left = 8.0
-		building_info.offset_right = 236.0
+		building_info.offset_right = 8.0 + BUILDING_INFO_WIDTH
+		if panel_up:
+			# Top-left under the HUD — never covers Units/Buildings/Research tabs.
+			building_info.anchor_top = 0.0
+			building_info.anchor_bottom = 0.0
+			building_info.offset_top = BUILDING_INFO_TOPDOCK_TOP
+			building_info.offset_bottom = BUILDING_INFO_TOPDOCK_BOTTOM
+		else:
+			building_info.anchor_top = 1.0
+			building_info.anchor_bottom = 1.0
+			building_info.offset_top = BUILDING_INFO_CLOSED_TOP
+			building_info.offset_bottom = BUILDING_INFO_CLOSED_BOTTOM
 
 
 func _toggle_help() -> void:
@@ -1178,15 +1188,18 @@ func _camera_cover_min_zoom() -> float:
 	var vp := get_viewport().get_visible_rect().size
 	var world_w := maxf(1.0, balance.lane_width)
 	var world_h := maxf(1.0, balance.field_bottom - balance.field_top)
-	return maxf(vp.x / world_w, vp.y / world_h)
+	# 2% pad avoids float error exposing void past the world edge.
+	return maxf(vp.x / world_w, vp.y / world_h) * 1.02
 
 
 func _clamp_camera() -> void:
 	var cover := _camera_cover_min_zoom()
 	var z_min := maxf(balance.cam_min_zoom, cover)
 	var z := clampf(camera.zoom.x, z_min, balance.cam_max_zoom)
-	camera.zoom = Vector2(z, z)
-	var half := get_viewport().get_visible_rect().size * 0.5 / camera.zoom
+	if not is_equal_approx(camera.zoom.x, z):
+		camera.zoom = Vector2(z, z)
+	var half := get_viewport().get_visible_rect().size * 0.5 / z
+	# Inclusive world edges — never allow the view past field_top/bottom or 0/width.
 	var min_x := half.x
 	var max_x := balance.lane_width - half.x
 	if min_x >= max_x:

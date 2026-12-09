@@ -19,7 +19,7 @@ extends Resource
 ## Half-height of each dirt lane in cells (legacy straight lanes; organic uses path radius).
 @export var lane_half_cells: int = 3
 ## Base carve radius (cells) for main lane dirt routes (connectors use a smaller radius).
-@export var lane_path_radius: float = 4.2
+@export var lane_path_radius: float = 4.8
 @export var map_seed: int = 42
 @export var formation_spacing: float = 26.0
 ## Multiplier on unit walk speed (longer map needs a slight nudge).

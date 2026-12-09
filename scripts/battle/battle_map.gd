@@ -281,34 +281,33 @@ func _generate_organic_map() -> void:
 		_lane_polylines.append(poly)
 		_carve_polyline(poly, balance.lane_path_radius, true)
 
-	# Side connectors: fewer + thinner so they read as links, not a maze.
-	var cross_xs: Array[float] = [0.18, 0.38, 0.58, 0.78]
+	# Side connectors: sparse + narrow so main lanes stay the visual spine.
+	var cross_xs: Array[float] = [0.22, 0.50, 0.78]
 	for xi in cross_xs.size():
 		var xt := cross_xs[xi]
 		for lane_i in n_lanes - 1:
 			var a := _sample_poly(_lane_polylines[lane_i], xt)
-			var b := _sample_poly(_lane_polylines[lane_i + 1], xt + (0.02 if xi % 2 == 0 else -0.02))
+			var b := _sample_poly(_lane_polylines[lane_i + 1], xt)
 			var connector := _make_connector(a, b)
-			var radius := 1.15 if xi % 2 == 1 else 1.45
-			_carve_polyline(connector, radius, false)
+			_carve_polyline(connector, 1.05, false)
 			_crossings.append(cell_to_world_center(world_to_cell((a + b) * 0.5)))
 
 	# Clearings for capture points — ~2–3 per lane across all 5 routes
 	var clearing_specs: Array[Dictionary] = [
-		{"lane": 0, "t": 0.20, "r": 5.0},
-		{"lane": 0, "t": 0.50, "r": 5.0},
-		{"lane": 0, "t": 0.78, "r": 4.5},
-		{"lane": 1, "t": 0.28, "r": 5.5},
-		{"lane": 1, "t": 0.58, "r": 6.0},
-		{"lane": 1, "t": 0.82, "r": 5.0},
-		{"lane": 2, "t": 0.18, "r": 4.5},
-		{"lane": 2, "t": 0.45, "r": 5.5},
-		{"lane": 2, "t": 0.72, "r": 5.0},
-		{"lane": 3, "t": 0.26, "r": 5.0},
-		{"lane": 3, "t": 0.55, "r": 5.5},
-		{"lane": 4, "t": 0.22, "r": 4.5},
-		{"lane": 4, "t": 0.48, "r": 5.0},
-		{"lane": 4, "t": 0.75, "r": 5.0},
+		{"lane": 0, "t": 0.20, "r": 4.0},
+		{"lane": 0, "t": 0.50, "r": 4.0},
+		{"lane": 0, "t": 0.78, "r": 3.8},
+		{"lane": 1, "t": 0.28, "r": 4.2},
+		{"lane": 1, "t": 0.58, "r": 4.5},
+		{"lane": 1, "t": 0.82, "r": 4.0},
+		{"lane": 2, "t": 0.18, "r": 3.8},
+		{"lane": 2, "t": 0.45, "r": 4.2},
+		{"lane": 2, "t": 0.72, "r": 4.0},
+		{"lane": 3, "t": 0.26, "r": 4.0},
+		{"lane": 3, "t": 0.55, "r": 4.2},
+		{"lane": 4, "t": 0.22, "r": 3.8},
+		{"lane": 4, "t": 0.48, "r": 4.0},
+		{"lane": 4, "t": 0.75, "r": 4.0},
 	]
 	for spec in clearing_specs:
 		var li: int = clampi(int(spec.lane), 0, n_lanes - 1)
@@ -330,7 +329,7 @@ func _generate_organic_map() -> void:
 func _make_lane_polyline(lane_i: int, n_lanes: int) -> PackedVector2Array:
 	var base_y := balance.lane_y(lane_i)
 	# Milder wobble so the five main lanes stay visually parallel/distinct.
-	var amp := (balance.field_bottom - balance.field_top) * 0.028
+	var amp := (balance.field_bottom - balance.field_top) * 0.018
 	var poly := PackedVector2Array()
 	var steps := maxi(48, int(round(balance.lane_width / 58.0)))
 	for s in steps + 1:
@@ -422,9 +421,9 @@ func _place_pond_and_bridge() -> void:
 					# Water is impassable unless bridge
 					_blocked[c] = true
 					_water[c] = true
-	# Bridge: carve a short dirt strip through the pond connecting the two lanes
+	# Bridge: thin strip through the pond (keep subtler than main lanes)
 	var bridge := _make_connector(a, b)
-	_carve_polyline(bridge, 1.6, false)
+	_carve_polyline(bridge, 1.1, false)
 	for p in bridge:
 		_water.erase(world_to_cell(p))
 
