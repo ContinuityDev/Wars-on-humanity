@@ -1,7 +1,1 @@
-Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
-
-ai_econ team=1 t=0.1 gold=0 income=+5.0/s units=0
-combat_engage_ok=true offense_self_test=true
-ai_econ team=1 t=5.1 gold=42 income=+5.0/s units=5
-battle_sim ok rts+map spawned=8 players=6 enemies=5 money=2763 e_gold=50 captures=0 buildings=1 max_bld_lv=2 base_lv=2 path_ok=3/3 world=5600x2160 time=9.3 combat=ok
-
+battle_sim ok rts+map spawned=8 players=7 enemies=0 money=3826 e_gold=35 captures=0 buildings=2 max_bld_lv=2 base_lv=2 path_ok=5/5 world=8400x3300 time=8.9 combat=ok timing=ok

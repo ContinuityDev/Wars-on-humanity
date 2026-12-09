@@ -15,6 +15,10 @@ var attack_cd: float = 0.0
 var upgrading: bool = false
 var upgrade_time_left: float = 0.0
 var upgrade_time_total: float = 0.0
+## Under construction after placement — no income/attacks until finished.
+var constructing: bool = false
+var build_time_left: float = 0.0
+var build_time_total: float = 0.0
 
 var _sprite: Sprite2D
 var _hp_bar: ProgressBar
@@ -23,7 +27,14 @@ var _select_ring: Polygon2D
 var _selected: bool = false
 
 
-func setup(p_data: BuildingData, p_team: int, world_pos: Vector2, p_map: BattleMap, start_level: int = 1) -> void:
+func setup(
+	p_data: BuildingData,
+	p_team: int,
+	world_pos: Vector2,
+	p_map: BattleMap,
+	start_level: int = 1,
+	p_build_time: float = 0.0
+) -> void:
 	data = p_data
 	team = p_team
 	map = p_map
@@ -43,14 +54,28 @@ func setup(p_data: BuildingData, p_team: int, world_pos: Vector2, p_map: BattleM
 	hp_changed.connect(_on_hp)
 	died.connect(_on_died)
 	_on_hp(hp, max_hp)
+	if p_build_time > 0.05:
+		constructing = true
+		build_time_total = p_build_time
+		build_time_left = p_build_time
+		if _sprite:
+			_sprite.modulate = Color(0.65, 0.65, 0.7, 0.85)
+		if _upgrade_bar:
+			_upgrade_bar.visible = true
+			_upgrade_bar.max_value = build_time_total
+			_upgrade_bar.value = 0.0
+
+
+func is_operational() -> bool:
+	return not is_dead and not constructing
+
+
+func can_upgrade() -> bool:
+	return data != null and is_operational() and not upgrading and level < data.max_level()
 
 
 func current_stats() -> BuildingLevelStats:
 	return data.get_level(level) if data else null
-
-
-func can_upgrade() -> bool:
-	return data != null and not is_dead and not upgrading and level < data.max_level()
 
 
 func next_upgrade_cost() -> int:
@@ -100,6 +125,20 @@ func contains_point(world_pos: Vector2) -> bool:
 func _process(delta: float) -> void:
 	super._process(delta)
 	if is_dead or data == null:
+		return
+	if constructing:
+		build_time_left = maxf(0.0, build_time_left - delta)
+		if _upgrade_bar:
+			_upgrade_bar.visible = true
+			_upgrade_bar.max_value = maxf(0.01, build_time_total)
+			_upgrade_bar.value = build_time_total - build_time_left
+		if build_time_left <= 0.0:
+			constructing = false
+			if _upgrade_bar and not upgrading:
+				_upgrade_bar.visible = false
+			if _sprite:
+				_sprite.modulate = TeamColors.building_modulate(team)
+			hp_changed.emit(hp, max_hp)
 		return
 	if upgrading:
 		upgrade_time_left = maxf(0.0, upgrade_time_left - delta)

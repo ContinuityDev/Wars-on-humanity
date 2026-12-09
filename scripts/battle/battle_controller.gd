@@ -2,6 +2,7 @@ extends Node2D
 ## RTS lane field: select/orders, captures, buildings, pathing, economy.
 
 const BrainScript = preload("res://scripts/battle/lane_brain.gd")
+const MatchResearchScript = preload("res://scripts/battle/match_research.gd")
 
 @onready var world: Node2D = $World
 @onready var units_root: Node2D = $World/Units
@@ -122,6 +123,13 @@ var upgrade_table: UnitUpgradeTable
 var _unit_upgrade_levels: Dictionary = {0: {}, 1: {}, 2: {}, 3: {}}
 var _upgrade_buttons: Dictionary = {} ## "unit|track" -> Button
 var _upgrade_stat_labels: Dictionary = {} ## unit_id -> Label
+var _unlock_buttons: Dictionary = {} ## unit_id -> Button
+var _team_research: Dictionary = {} ## team -> MatchResearch
+var _train_queues: Dictionary = {} ## team -> Array[{unit_id, gear, lane, time_left}]
+## team -> Array[{item_id, time_left, time_total, next_level}]
+var _item_pending: Dictionary = {}
+var _research_scroll: ScrollContainer = null
+var _research_hud_label: Label = null
 var _bottom_panel_open: bool = false
 var _bottom_panel_tween: Tween
 const BOTTOM_PANEL_OPEN_TOP := -248.0
@@ -175,6 +183,7 @@ func _ready() -> void:
 	money = team_money[0]
 	enemy_money = team_money[1] if team_count > 1 else 0.0
 	enemy_spawn_cd = balance.enemy_spawn_interval_start
+	_init_team_research()
 	_init_ai_commanders()
 	if ffa_mode and map and map.base_positions.size() > 0:
 		rally_point = map.nearest_walkable_world(map.base_positions[0].lerp(map.map_center(), 0.2))
@@ -189,6 +198,38 @@ func _ready() -> void:
 		_run_sim()
 
 
+func _init_team_research() -> void:
+	_team_research.clear()
+	_train_queues.clear()
+	_item_pending.clear()
+	for t in team_count:
+		var research := MatchResearch.new()
+		research.configure(t)
+		_team_research[t] = research
+		_train_queues[t] = []
+		_item_pending[t] = []
+
+
+func research_for(team: int) -> MatchResearch:
+	if not _team_research.has(team):
+		var research := MatchResearch.new()
+		research.configure(team)
+		_team_research[team] = research
+	return _team_research[team] as MatchResearch
+
+
+func _research_for(team: int) -> MatchResearch:
+	return research_for(team)
+
+
+func _base_level_for(team: int) -> int:
+	if team >= 0 and team < team_bases.size():
+		var keep: BattleBase = team_bases[team]
+		if keep and is_instance_valid(keep) and not keep.is_dead:
+			return keep.level
+	return 1
+
+
 func _init_ai_commanders() -> void:
 	_ai_commanders.clear()
 	_ai_states.clear()
@@ -200,7 +241,9 @@ func _init_ai_commanders() -> void:
 			"spawn_cd": 2.0 + float(t),
 			"build_cd": 4.0 + float(t),
 			"upgrade_cd": 10.0 + float(t) * 2.0,
+			"research_cd": 3.0 + float(t),
 			"order_cd": 1.5 + float(t) * 0.4,
+			"mode": "gather",
 		}
 
 
@@ -341,6 +384,7 @@ func _setup_ui() -> void:
 	units_tab.pressed.connect(_show_units_tab)
 	buildings_tab.pressed.connect(_show_buildings_tab)
 	if upgrades_tab:
+		upgrades_tab.text = "Research"
 		upgrades_tab.pressed.connect(_show_upgrades_tab)
 	if items_tab == null:
 		items_tab = _ensure_tab_button("ItemsTab", "Items")
@@ -435,7 +479,9 @@ func _ensure_ffa_base_hud() -> void:
 func _set_tab_visibility(show_units: bool, show_build: bool, show_up: bool, show_items: bool) -> void:
 	deploy_row.visible = show_units
 	build_row.visible = show_build
-	if upgrades_row:
+	if _research_scroll:
+		_research_scroll.visible = show_up
+	elif upgrades_row:
 		upgrades_row.visible = show_up
 	if items_row:
 		items_row.visible = show_items
@@ -601,20 +647,72 @@ func _build_deploy_bar() -> void:
 		i += 1
 
 
+func _ensure_research_scroll() -> void:
+	if upgrades_row == null:
+		return
+	if upgrades_row.get_parent() is ScrollContainer:
+		_research_scroll = upgrades_row.get_parent() as ScrollContainer
+		return
+	var parent := upgrades_row.get_parent()
+	if parent == null:
+		return
+	var idx := upgrades_row.get_index()
+	_research_scroll = ScrollContainer.new()
+	_research_scroll.name = "ResearchScroll"
+	_research_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_research_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_research_scroll.custom_minimum_size = Vector2(0, 168)
+	_research_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_research_scroll.visible = false
+	parent.add_child(_research_scroll)
+	parent.move_child(_research_scroll, idx)
+	parent.remove_child(upgrades_row)
+	_research_scroll.add_child(upgrades_row)
+	upgrades_row.visible = true
+	upgrades_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+
+func _ensure_research_hud_label() -> void:
+	if _research_hud_label != null and is_instance_valid(_research_hud_label):
+		return
+	var row := money_label.get_parent() if money_label else null
+	if row == null:
+		return
+	_research_hud_label = Label.new()
+	_research_hud_label.name = "ResearchLabel"
+	_research_hud_label.add_theme_font_size_override("font_size", 12)
+	_research_hud_label.add_theme_color_override("font_color", Color(0.72, 0.86, 0.78))
+	_research_hud_label.text = ""
+	row.add_child(_research_hud_label)
+	if wave_label:
+		row.move_child(_research_hud_label, wave_label.get_index())
+
+
 func _build_upgrades_bar() -> void:
 	if upgrades_row == null:
 		return
+	_ensure_research_scroll()
 	for c in upgrades_row.get_children():
 		c.queue_free()
 	_upgrade_buttons.clear()
 	_upgrade_stat_labels.clear()
-	for unit_id in _loadout:
+	_unlock_buttons.clear()
+
+	var note := Label.new()
+	note.text = "Base upgrades stay on Keep · Research unlocks units"
+	note.add_theme_font_size_override("font_size", 10)
+	note.add_theme_color_override("font_color", Color(0.7, 0.76, 0.82))
+	note.custom_minimum_size = Vector2(120, 0)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	upgrades_row.add_child(note)
+
+	for unit_id in UnitRoster.ALL_IDS:
 		var stats := UnitRoster.load_stats(unit_id)
 		if stats == null:
 			continue
 		var cell := VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 2)
-		cell.custom_minimum_size = Vector2(152, 0)
+		cell.custom_minimum_size = Vector2(148, 0)
 
 		var head := HBoxContainer.new()
 		head.add_theme_constant_override("separation", 4)
@@ -624,17 +722,32 @@ func _build_upgrades_bar() -> void:
 			icon.texture = portrait
 			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon.custom_minimum_size = Vector2(28, 28)
+			icon.custom_minimum_size = Vector2(24, 24)
 			head.add_child(icon)
 		var title := Label.new()
 		title.text = stats.display_name
-		title.add_theme_font_size_override("font_size", 11)
+		title.add_theme_font_size_override("font_size", 10)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(title)
 		cell.add_child(head)
 
+		var unlock_btn := Button.new()
+		unlock_btn.custom_minimum_size = Vector2(148, 22)
+		unlock_btn.add_theme_font_size_override("font_size", 10)
+		unlock_btn.focus_mode = Control.FOCUS_NONE
+		unlock_btn.pressed.connect(_try_start_unlock.bind(unit_id))
+		cell.add_child(unlock_btn)
+		_unlock_buttons[unit_id] = unlock_btn
+
+		var connector := Label.new()
+		connector.text = "│"
+		connector.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		connector.add_theme_font_size_override("font_size", 9)
+		connector.add_theme_color_override("font_color", Color(0.45, 0.55, 0.6))
+		cell.add_child(connector)
+
 		var stats_lbl := Label.new()
-		stats_lbl.add_theme_font_size_override("font_size", 10)
+		stats_lbl.add_theme_font_size_override("font_size", 9)
 		stats_lbl.add_theme_color_override("font_color", Color(0.78, 0.84, 0.9))
 		stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cell.add_child(stats_lbl)
@@ -644,7 +757,7 @@ func _build_upgrades_bar() -> void:
 		grid.add_theme_constant_override("separation", 1)
 		for track in UnitUpgradeTable.tracks_for(stats):
 			var ub := Button.new()
-			ub.custom_minimum_size = Vector2(152, 18)
+			ub.custom_minimum_size = Vector2(148, 18)
 			ub.add_theme_font_size_override("font_size", 10)
 			ub.focus_mode = Control.FOCUS_NONE
 			ub.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -703,6 +816,12 @@ func _buy_match_item(team: int, item_id: String, ai: bool) -> bool:
 		return false
 	if not _item_levels.has(team):
 		_item_levels[team] = {}
+	if not _item_pending.has(team):
+		_item_pending[team] = []
+	var pending: Array = _item_pending[team]
+	for job in pending:
+		if str(job.get("item_id")) == item_id:
+			return false
 	var levels: Dictionary = _item_levels[team]
 	var lv := int(levels.get(item_id, 0))
 	var cost := item_table.cost_to_upgrade(lv)
@@ -711,19 +830,58 @@ func _buy_match_item(team: int, item_id: String, ai: bool) -> bool:
 	if team_gold(team) < float(cost):
 		return false
 	spend_team_gold(team, float(cost))
-	levels[item_id] = lv + 1
-	_item_levels[team] = levels
-	_apply_items_to_living(team)
+	var t := 5.0 + float(lv) * 3.0
+	pending.append({
+		"item_id": item_id,
+		"time_left": t,
+		"time_total": t,
+		"next_level": lv + 1,
+	})
+	_item_pending[team] = pending
 	if team == 0:
 		_refresh_item_buttons()
 	_refresh_hud()
 	return true
 
 
+func _tick_item_pending(delta: float) -> void:
+	for team in _item_pending.keys():
+		var pending: Array = _item_pending[team]
+		var i := 0
+		var changed := false
+		while i < pending.size():
+			var job: Dictionary = pending[i]
+			job["time_left"] = float(job.get("time_left", 0.0)) - delta
+			if float(job["time_left"]) <= 0.0:
+				var item_id := str(job.get("item_id"))
+				var next_lv := int(job.get("next_level", 1))
+				if not _item_levels.has(team):
+					_item_levels[team] = {}
+				var levels: Dictionary = _item_levels[team]
+				levels[item_id] = next_lv
+				_item_levels[team] = levels
+				_apply_items_to_living(int(team))
+				pending.remove_at(i)
+				changed = true
+				continue
+			pending[i] = job
+			i += 1
+		_item_pending[team] = pending
+		if changed and int(team) == 0:
+			_refresh_item_buttons()
+
+
 func _apply_items_to_living(team: int) -> void:
 	for n in get_tree().get_nodes_in_group("battle_units"):
 		if n is CharacterActor and not (n as CharacterActor).is_dead and (n as CharacterActor).team == team:
 			_apply_match_items_to_actor(n, team)
+
+
+func _item_pending_for(team: int, item_id: String) -> Dictionary:
+	for job in _item_pending.get(team, []):
+		if str(job.get("item_id")) == item_id:
+			return job
+	return {}
 
 
 func _refresh_item_buttons() -> void:
@@ -733,13 +891,21 @@ func _refresh_item_buttons() -> void:
 	for item_id in _item_buttons.keys():
 		var btn: Button = _item_buttons[item_id]
 		var lv := int(levels.get(item_id, 0))
-		var cost := item_table.cost_to_upgrade(lv)
-		if cost < 0:
-			btn.text = "Lv%d · MAX" % lv
+		var pending := _item_pending_for(0, item_id)
+		if not pending.is_empty():
+			var left := maxf(0.0, float(pending.get("time_left", 0.0)))
+			btn.text = "Researching %.0fs" % ceilf(left)
 			btn.disabled = true
+			btn.modulate = Color(0.85, 0.9, 0.7)
 		else:
-			btn.text = "Lv%d → %d · %dg" % [lv, lv + 1, cost]
-			btn.disabled = money < float(cost) or match_over
+			btn.modulate = Color.WHITE
+			var cost := item_table.cost_to_upgrade(lv)
+			if cost < 0:
+				btn.text = "Lv%d · MAX" % lv
+				btn.disabled = true
+			else:
+				btn.text = "Lv%d → %d · %dg" % [lv, lv + 1, cost]
+				btn.disabled = money < float(cost) or match_over
 		btn.tooltip_text = "%s\nNow: %s\nNext: %s" % [
 			MatchItemTable.description(item_id),
 			item_table.bonus_text(item_id, lv),
@@ -810,6 +976,9 @@ func _process(delta: float) -> void:
 	for unit_id in _deploy_cds.keys():
 		_deploy_cds[unit_id] = maxf(0.0, float(_deploy_cds[unit_id]) - delta)
 
+	_tick_research(delta)
+	_tick_train_queues(delta)
+	_tick_item_pending(delta)
 	_tick_all_ai(delta)
 	_update_home_aura(delta)
 	_update_early_grace()
@@ -867,7 +1036,12 @@ func _mine_income(team: int) -> float:
 	for n in get_tree().get_nodes_in_group("battle_buildings"):
 		if n is BattleBuilding:
 			var b: BattleBuilding = n
-			if not b.is_dead and b.team == team and b.data and b.data.kind == BuildingData.Kind.MINE:
+			if (
+				b.is_operational()
+				and b.team == team
+				and b.data
+				and b.data.kind == BuildingData.Kind.MINE
+			):
 				var st := b.current_stats()
 				if st:
 					total += st.income_per_sec
@@ -1058,12 +1232,130 @@ func _item_levels_for(team: int) -> Dictionary:
 	return (_item_levels.get(team, {}) as Dictionary).duplicate()
 
 
+func _tick_research(delta: float) -> void:
+	for team in _team_research.keys():
+		var research: MatchResearch = _team_research[team]
+		var done: Array = research.tick(delta)
+		for job in done:
+			_apply_completed_research(int(team), job)
+	if _bottom_tab == "upgrades":
+		_refresh_upgrade_buttons()
+
+
+func _apply_completed_research(team: int, job: Dictionary) -> void:
+	var kind := str(job.get("kind"))
+	if kind == MatchResearch.KIND_UNLOCK:
+		if team == 0:
+			_refresh_upgrade_buttons()
+			_update_deploy_button_states()
+		return
+	if kind == MatchResearch.KIND_UPGRADE:
+		var unit_id := str(job.get("unit_id"))
+		var track := str(job.get("track"))
+		if not _unit_upgrade_levels.has(team):
+			_unit_upgrade_levels[team] = {}
+		var by_unit: Dictionary = _unit_upgrade_levels[team]
+		if not by_unit.has(unit_id):
+			by_unit[unit_id] = {}
+		var levels: Dictionary = by_unit[unit_id]
+		levels[track] = int(levels.get(track, 0)) + 1
+		by_unit[unit_id] = levels
+		_unit_upgrade_levels[team] = by_unit
+		_apply_upgrades_to_living(team, unit_id)
+		if team == 0:
+			_refresh_upgrade_buttons()
+			_refresh_hud()
+
+
+func _tick_train_queues(delta: float) -> void:
+	for team in _train_queues.keys():
+		var queue: Array = _train_queues[team]
+		var i := 0
+		while i < queue.size():
+			var job: Dictionary = queue[i]
+			job["time_left"] = float(job.get("time_left", 0.0)) - delta
+			if float(job["time_left"]) <= 0.0:
+				var unit_id := str(job.get("unit_id"))
+				var gear: Array = job.get("gear", [])
+				var lane := int(job.get("lane", -1))
+				var cost := float(UnitRoster.deploy_cost(unit_id))
+				if not _spawn_unit(unit_id, int(team), gear, lane):
+					# Refund if spawn somehow fails after training.
+					spend_team_gold(int(team), -cost)
+				queue.remove_at(i)
+				continue
+			queue[i] = job
+			i += 1
+		_train_queues[team] = queue
+
+
+func _try_start_unlock(unit_id: String) -> void:
+	if match_over or paused:
+		return
+	_start_unlock_research(0, unit_id)
+
+
+func _start_unlock_research(team: int, unit_id: String) -> bool:
+	var research := _research_for(team)
+	var base_lv := _base_level_for(team)
+	var gold := team_gold(team)
+	if not research.can_start_unlock(unit_id, gold, base_lv):
+		return false
+	var cost := MatchResearch.unlock_cost(unit_id)
+	if cost > 0 and not spend_team_gold(team, float(cost)):
+		return false
+	research.start_unlock(unit_id)
+	if team == 0:
+		_refresh_upgrade_buttons()
+		_refresh_hud()
+	return true
+
+
+func _research_job_for(team: int, kind: String, unit_id: String, track: String = "") -> Dictionary:
+	var research := _research_for(team)
+	for job in research.queue:
+		if str(job.get("kind")) != kind:
+			continue
+		if str(job.get("unit_id")) != unit_id:
+			continue
+		if kind == MatchResearch.KIND_UPGRADE and str(job.get("track")) != track:
+			continue
+		return job
+	return {}
+
+
+func ai_try_research(team: int) -> bool:
+	var research := _research_for(team)
+	var base_lv := _base_level_for(team)
+	var gold := team_gold(team)
+	if not research.has_free_slot(base_lv):
+		return false
+	# Prefer cheap unlocks for a balanced opener (shaman/cleric/bow before elites).
+	var unlock_opts: Array[Dictionary] = []
+	for id in UnitRoster.ALL_IDS:
+		if research.is_unlocked(id):
+			continue
+		var cost := MatchResearch.unlock_cost(id)
+		if research.can_start_unlock(id, gold, base_lv):
+			unlock_opts.append({"id": id, "cost": cost})
+	if not unlock_opts.is_empty():
+		unlock_opts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.cost) < int(b.cost))
+		var pick_u: Dictionary = unlock_opts[0]
+		# Slight bias toward cheap support/ranged early.
+		if unlock_opts.size() > 1 and randf() < 0.35:
+			pick_u = unlock_opts[mini(1, unlock_opts.size() - 1)]
+		return _start_unlock_research(team, str(pick_u.id))
+	# Otherwise research a cheap upgrade on an unlocked unit we field.
+	return ai_try_unit_upgrade(team)
+
+
 func ai_try_spawn(team: int, minutes: float) -> bool:
 	## AI unit purchase — same can_buy_unit / try_buy_unit path as the player.
 	if team_supply_remaining(team) <= 0:
 		return false
 	var gold := team_gold(team)
 	var supply_left := team_supply_remaining(team)
+	var research := _research_for(team)
 	var wolf_n := _count_unit_id(team, "goblin_wolf_rider")
 	var mines := ai_building_count(team, "gold_mine")
 	# Early opener: a few wolf riders only. Do not buy other units until the first mine is down.
@@ -1074,6 +1366,8 @@ func ai_try_spawn(team: int, minutes: float) -> bool:
 		return false
 	var candidates: Array[Dictionary] = []
 	for id in UnitRoster.all_ids():
+		if not research.is_unlocked(id):
+			continue
 		var cost_i := UnitRoster.deploy_cost(id)
 		var supply := UnitRoster.deploy_supply(id)
 		if cost_i <= 0:
@@ -1160,15 +1454,20 @@ func ai_try_structure_upgrade(team: int) -> bool:
 
 
 func ai_try_unit_upgrade(team: int) -> bool:
+	var research := _research_for(team)
+	var base_lv := _base_level_for(team)
+	var gold := team_gold(team)
 	var options: Array[Dictionary] = []
 	for id in UnitRoster.all_ids():
+		if not research.is_unlocked(id):
+			continue
 		var stats := UnitRoster.load_stats(id)
 		if stats == null:
 			continue
 		for track in UnitUpgradeTable.tracks_for(stats):
 			var lv := _upgrade_level(team, id, track)
-			var cost := upgrade_table.cost_to_upgrade(lv, track)
-			if cost > 0 and team_gold(team) >= float(cost):
+			if research.can_start_upgrade(id, track, lv, gold, base_lv, upgrade_table):
+				var cost := upgrade_table.cost_to_upgrade(lv, track)
 				options.append({"id": id, "track": track, "cost": cost})
 	if options.is_empty():
 		return false
@@ -1215,6 +1514,7 @@ func _ai_build_site(team: int, data: BuildingData) -> Vector2:
 
 
 func ai_building_count(team: int, building_id: String) -> int:
+	## Count all non-dead buildings (including constructing) so AI does not spam mines.
 	var n := 0
 	for node in get_tree().get_nodes_in_group("battle_buildings"):
 		if node is BattleBuilding:
@@ -1222,6 +1522,130 @@ func ai_building_count(team: int, building_id: String) -> int:
 			if not b.is_dead and b.team == team and b.data and b.data.building_id == building_id:
 				n += 1
 	return n
+
+
+func ai_asset_under_attack(team: int) -> Dictionary:
+	## Most valuable threatened asset: keep > mines > captures.
+	var best := {"threatened": false, "pos": Vector2.ZERO, "value": 0.0, "kind": ""}
+	var home := ai_base_pos(team)
+	var enemies_near_home := _enemy_power_near(team, home, 280.0)
+	if enemies_near_home > 20.0:
+		best = {"threatened": true, "pos": home, "value": 1000.0 + enemies_near_home, "kind": "keep"}
+	for n in get_tree().get_nodes_in_group("battle_buildings"):
+		if not (n is BattleBuilding):
+			continue
+		var b: BattleBuilding = n
+		if b.is_dead or b.team != team or b.data == null:
+			continue
+		if b.data.kind != BuildingData.Kind.MINE:
+			continue
+		var ep := _enemy_power_near(team, b.global_position, 200.0)
+		if ep > 15.0:
+			var val := 400.0 + ep + float(b.level) * 40.0
+			if val > float(best.value):
+				best = {"threatened": true, "pos": b.global_position, "value": val, "kind": "mine"}
+	for cp in _capture_points:
+		if not (cp is CapturePoint):
+			continue
+		var p: CapturePoint = cp
+		if p.owner_team != team:
+			continue
+		var ep2 := _enemy_power_near(team, p.global_position, 180.0)
+		if ep2 > 18.0:
+			var val2 := 220.0 + ep2
+			if val2 > float(best.value):
+				best = {"threatened": true, "pos": p.global_position, "value": val2, "kind": "capture"}
+	return best
+
+
+func _enemy_power_near(team: int, pos: Vector2, radius: float) -> float:
+	var power := 0.0
+	for n in get_tree().get_nodes_in_group("battle_units"):
+		if not (n is CharacterActor):
+			continue
+		var u: CharacterActor = n
+		if u.is_dead or u.team == team:
+			continue
+		if u.global_position.distance_to(pos) <= radius:
+			power += float(u.stats.cost if u.stats else 40)
+			power += float(u.hp) * 0.12
+	return power
+
+
+func _friendly_power_near(team: int, pos: Vector2, radius: float) -> float:
+	var power := 0.0
+	for n in get_tree().get_nodes_in_group("battle_units"):
+		if not (n is CharacterActor):
+			continue
+		var u: CharacterActor = n
+		if u.is_dead or u.team != team:
+			continue
+		if u.global_position.distance_to(pos) <= radius:
+			power += float(u.stats.cost if u.stats else 40)
+			power += float(u.hp) * 0.12
+	return power
+
+
+func ai_local_fight_lost(team: int, at: Vector2, radius: float = 200.0) -> bool:
+	var foes := _enemy_power_near(team, at, radius)
+	if foes < 25.0:
+		return false
+	var friends := _friendly_power_near(team, at, radius)
+	if friends <= 0.0:
+		return foes > 0.0
+	# Outnumbered or badly damaged cluster.
+	var hp_ratio := 0.0
+	var n := 0
+	for u in get_tree().get_nodes_in_group("battle_units"):
+		if not (u is CharacterActor):
+			continue
+		var a: CharacterActor = u
+		if a.is_dead or a.team != team:
+			continue
+		if a.global_position.distance_to(at) > radius:
+			continue
+		hp_ratio += float(a.hp) / maxf(1.0, float(a.max_hp))
+		n += 1
+	var avg_hp := hp_ratio / float(maxi(1, n))
+	return foes > friends * 1.35 or (foes > friends * 0.9 and avg_hp < 0.42)
+
+
+func ai_army_centroid(team: int) -> Vector2:
+	var c := Vector2.ZERO
+	var n := 0
+	for u in get_tree().get_nodes_in_group("battle_units"):
+		if u is CharacterActor and not (u as CharacterActor).is_dead and (u as CharacterActor).team == team:
+			c += (u as CharacterActor).global_position
+			n += 1
+	if n <= 0:
+		return ai_rally_point(team)
+	return c / float(n)
+
+
+func ai_attack_threshold(team: int, minutes: float) -> float:
+	var base_v := 70.0 + minutes * 38.0
+	match GameState.difficulty:
+		GameState.DIFF_EASY:
+			base_v *= 1.25
+		GameState.DIFF_HARD:
+			base_v *= 0.78
+		_:
+			pass
+	base_v *= clampf(GameState.enemy_income_multiplier(), 0.55, 1.45)
+	return base_v
+
+
+func ai_home_defence_quota(team: int, minutes: float) -> int:
+	var threat := 0
+	if ai_base_threatened(team):
+		threat = 3
+	var asset := ai_asset_under_attack(team)
+	if bool(asset.get("threatened", false)):
+		threat = maxi(threat, 2)
+	var quota := 1 + int(minutes / 3.5) + threat
+	if GameState.difficulty == GameState.DIFF_HARD:
+		quota += 1
+	return clampi(quota, 1, 6)
 
 
 func ai_unit_count(team: int) -> int:
@@ -1361,6 +1785,7 @@ func team_supply_used(team: int) -> int:
 			var actor: CharacterActor = u
 			if actor.stats:
 				used += actor.stats.resolved_supply_cost()
+	used += _train_queue_supply(team)
 	return used
 
 
@@ -1400,12 +1825,14 @@ func can_buy_unit(team: int, unit_id: String) -> bool:
 		return false
 	if not UnitRoster.has_unit(unit_id):
 		return false
+	if not _research_for(team).is_unlocked(unit_id):
+		return false
 	var cost := UnitRoster.deploy_cost(unit_id)
 	var supply := UnitRoster.deploy_supply(unit_id)
 	if cost <= 0:
 		return false
 	var max_alive := balance.max_player_units_alive if team == 0 else balance.max_enemy_units_alive
-	if _count_team(team) >= max_alive:
+	if _count_team(team) + _train_queue_count(team) >= max_alive:
 		return false
 	if team_gold(team) + 0.0001 < float(cost):
 		return false
@@ -1414,18 +1841,35 @@ func can_buy_unit(team: int, unit_id: String) -> bool:
 	return true
 
 
-## Single purchase path: validate gold+supply, deduct gold, spawn. Never free or negative.
+func _train_queue_count(team: int) -> int:
+	return (_train_queues.get(team, []) as Array).size()
+
+
+func _train_queue_supply(team: int) -> int:
+	var used := 0
+	for job in _train_queues.get(team, []):
+		used += UnitRoster.deploy_supply(str(job.get("unit_id")))
+	return used
+
+
+## Single purchase path: validate gold+supply, deduct gold, enqueue training. Never free or negative.
 ## Gold charged is always UnitRoster.deploy_cost (same number the Units tab shows).
 func try_buy_unit(team: int, unit_id: String, gear: Array = [], lane_override: int = -1) -> bool:
 	if not can_buy_unit(team, unit_id):
 		return false
 	var cost := float(UnitRoster.deploy_cost(unit_id))
-	# Charge first so a failed spawn never leaves unpaid gold spent... refund on spawn fail.
 	if not spend_team_gold(team, cost):
 		return false
-	if not _spawn_unit(unit_id, team, gear, lane_override):
-		spend_team_gold(team, -cost) # refund
-		return false
+	if not _train_queues.has(team):
+		_train_queues[team] = []
+	var queue: Array = _train_queues[team]
+	queue.append({
+		"unit_id": unit_id,
+		"gear": gear,
+		"lane": lane_override,
+		"time_left": MatchResearch.train_time(unit_id),
+	})
+	_train_queues[team] = queue
 	if team == 0:
 		_deploy_cds[unit_id] = balance.deploy_cooldown_for(int(cost)) * _keep_cd_mult(0)
 		_hud_dirty = true
@@ -1476,26 +1920,22 @@ func _try_buy_unit_upgrade(unit_id: String, track: String, team: int = 0) -> voi
 func _buy_unit_upgrade(team: int, unit_id: String, track: String, use_enemy_money: bool) -> bool:
 	if upgrade_table == null:
 		return false
+	var research := _research_for(team)
+	var base_lv := _base_level_for(team)
 	var lv := _upgrade_level(team, unit_id, track)
+	var payer := team if use_enemy_money or team != 0 else 0
+	var gold := team_gold(payer)
+	if not research.can_start_upgrade(unit_id, track, lv, gold, base_lv, upgrade_table):
+		return false
 	var cost := upgrade_table.cost_to_upgrade(lv, track)
 	if cost < 0:
 		return false
-	var payer := team if use_enemy_money or team != 0 else 0
-	if team_gold(payer) < float(cost):
+	if not spend_team_gold(payer, float(cost)):
 		return false
-	spend_team_gold(payer, float(cost))
-	if not _unit_upgrade_levels.has(team):
-		_unit_upgrade_levels[team] = {}
-	var by_unit: Dictionary = _unit_upgrade_levels[team]
-	if not by_unit.has(unit_id):
-		by_unit[unit_id] = {}
-	var levels: Dictionary = by_unit[unit_id]
-	levels[track] = lv + 1
-	by_unit[unit_id] = levels
-	_unit_upgrade_levels[team] = by_unit
-	_apply_upgrades_to_living(team, unit_id)
-	_refresh_upgrade_buttons()
-	_refresh_hud()
+	research.start_upgrade(unit_id, track, lv, cost)
+	if team == 0:
+		_refresh_upgrade_buttons()
+		_refresh_hud()
 	return true
 
 
@@ -1535,30 +1975,70 @@ func _refresh_deploy_tooltip(unit_id: String) -> void:
 func _refresh_upgrade_buttons() -> void:
 	if upgrade_table == null:
 		return
+	var research := _research_for(0)
+	var base_lv := _base_level_for(0)
+	for unit_id in _unlock_buttons.keys():
+		var ub: Button = _unlock_buttons[unit_id]
+		var unlock_job := _research_job_for(0, MatchResearch.KIND_UNLOCK, unit_id)
+		if research.is_unlocked(unit_id):
+			ub.text = "Unlocked"
+			ub.disabled = true
+			ub.modulate = Color(0.55, 0.75, 0.55)
+			ub.tooltip_text = "Unit unlocked"
+		elif not unlock_job.is_empty():
+			var left := maxf(0.0, float(unlock_job.get("time_left", 0.0)))
+			ub.text = "Unlocking %.0fs" % ceilf(left)
+			ub.disabled = true
+			ub.modulate = Color(0.85, 0.9, 0.55)
+			ub.tooltip_text = "Researching unlock…"
+		else:
+			var ucost := MatchResearch.unlock_cost(unit_id)
+			var utime := MatchResearch.unlock_time(unit_id)
+			ub.text = "Unlock %dg · %.0fs" % [ucost, utime]
+			var can := research.can_start_unlock(unit_id, money, base_lv) and not match_over
+			ub.disabled = not can
+			ub.modulate = Color.WHITE if can else Color(0.6, 0.6, 0.65)
+			ub.tooltip_text = "Unlock to train this unit\n%d gold · %.0fs" % [ucost, utime]
 	for key in _upgrade_buttons.keys():
 		var parts: PackedStringArray = str(key).split("|")
 		if parts.size() != 2:
 			continue
-		var unit_id := parts[0]
+		var unit_id2 := parts[0]
 		var track := parts[1]
 		var btn: Button = _upgrade_buttons[key]
-		var lv := _upgrade_level(0, unit_id, track)
-		var cost := upgrade_table.cost_to_upgrade(lv, track)
+		var lv := _upgrade_level(0, unit_id2, track)
 		var label := UnitUpgradeTable.track_label(track)
-		if cost < 0:
-			btn.text = "%s Lv%d · MAX" % [label, lv]
+		var up_job := _research_job_for(0, MatchResearch.KIND_UPGRADE, unit_id2, track)
+		if not research.is_unlocked(unit_id2):
+			btn.text = "%s · locked" % label
 			btn.disabled = true
-			btn.tooltip_text = "%s maxed (Lv%d · %s)" % [label, lv, upgrade_table.bonus_text(track, lv)]
+			btn.modulate = Color(0.5, 0.5, 0.55)
+			btn.tooltip_text = "Unlock unit first"
+		elif not up_job.is_empty():
+			var left2 := maxf(0.0, float(up_job.get("time_left", 0.0)))
+			btn.text = "%s researching %.0fs" % [label, ceilf(left2)]
+			btn.disabled = true
+			btn.modulate = Color(0.85, 0.9, 0.55)
+			btn.tooltip_text = "Research in progress"
 		else:
-			btn.text = "%s Lv%d · %dg" % [label, lv, cost]
-			btn.disabled = money < float(cost) or match_over
-			btn.tooltip_text = "%s Lv%d → Lv%d\n%s\nCost %dg" % [
-				label, lv, lv + 1, upgrade_table.next_bonus_text(track), cost
-			]
-	for unit_id in _upgrade_stat_labels.keys():
-		_refresh_upgrade_stat_label(str(unit_id))
-	for unit_id in _deploy_buttons.keys():
-		_refresh_deploy_tooltip(str(unit_id))
+			btn.modulate = Color.WHITE
+			var cost := upgrade_table.cost_to_upgrade(lv, track)
+			if cost < 0:
+				btn.text = "%s Lv%d · MAX" % [label, lv]
+				btn.disabled = true
+				btn.tooltip_text = "%s maxed (Lv%d · %s)" % [label, lv, upgrade_table.bonus_text(track, lv)]
+			else:
+				var tsec := MatchResearch.upgrade_research_time(track, lv)
+				btn.text = "%s Lv%d · %dg · %.0fs" % [label, lv, cost, tsec]
+				var can_up := research.can_start_upgrade(unit_id2, track, lv, money, base_lv, upgrade_table)
+				btn.disabled = not can_up or match_over
+				btn.tooltip_text = "%s Lv%d → Lv%d\n%s\nCost %dg · %.0fs research" % [
+					label, lv, lv + 1, upgrade_table.next_bonus_text(track), cost, tsec
+				]
+	for unit_id3 in _upgrade_stat_labels.keys():
+		_refresh_upgrade_stat_label(str(unit_id3))
+	for unit_id4 in _deploy_buttons.keys():
+		_refresh_deploy_tooltip(str(unit_id4))
 
 
 func _refresh_upgrade_stat_label(unit_id: String) -> void:
@@ -1810,7 +2290,7 @@ func _place_building(data: BuildingData, team: int, world_pos: Vector2) -> bool:
 		return false
 	var b := BattleBuilding.new()
 	world.add_child(b)
-	b.setup(data, team, world_pos, map)
+	b.setup(data, team, world_pos, map, 1, MatchResearch.build_time(data))
 	return true
 
 
@@ -1889,6 +2369,16 @@ func _refresh_hud() -> void:
 				team_supply_cap(1),
 			]
 	wave_label.text = "Wave %d · %d:%02d" % [wave_index, int(match_time) / 60, int(match_time) % 60]
+	_ensure_research_hud_label()
+	if _research_hud_label:
+		var research := _research_for(0)
+		if research.queue.is_empty():
+			_research_hud_label.text = ""
+		else:
+			var bits: PackedStringArray = PackedStringArray()
+			for job in research.queue:
+				bits.append("%s %.0fs" % [str(job.get("label", "Research")), ceilf(float(job.get("time_left", 0.0)))])
+			_research_hud_label.text = "Research: " + " · ".join(bits)
 	if player_base:
 		player_base_hp.max_value = player_base.max_hp
 		player_base_hp.value = player_base.hp
@@ -1926,33 +2416,43 @@ func _refresh_hud() -> void:
 
 func _update_deploy_button_states() -> void:
 	var supply_left := team_supply_remaining(0)
+	var research := _research_for(0)
 	for unit_id in _deploy_buttons.keys():
 		var btn: Button = _deploy_buttons[unit_id]
 		if not UnitRoster.has_unit(unit_id):
 			continue
+		var unlocked := research.is_unlocked(unit_id)
 		var cd := float(_deploy_cds.get(unit_id, 0.0))
 		var supply_ok := UnitRoster.deploy_supply(unit_id) <= supply_left
 		var deploy_g := UnitRoster.deploy_cost(unit_id)
 		var can := (
-			money >= float(deploy_g)
+			unlocked
+			and money >= float(deploy_g)
 			and cd <= 0.0
 			and supply_ok
 			and not match_over
 			and not paused
 		)
 		btn.disabled = not can
-		if not supply_ok and cd <= 0.0:
+		if not unlocked:
+			btn.modulate = Color(0.45, 0.45, 0.48)
+			btn.tooltip_text = "Research to unlock"
+		elif not supply_ok and cd <= 0.0:
 			btn.modulate = Color(0.55, 0.55, 0.58)
+			_refresh_deploy_tooltip(unit_id)
 		else:
 			btn.modulate = Color(0.65, 0.65, 0.7) if cd > 0.0 else (Color.WHITE if can else Color(0.75, 0.75, 0.78))
+			_refresh_deploy_tooltip(unit_id)
 	for id in _build_buttons.keys():
 		var data := BuildingCatalog.by_id(id)
 		var btn2: Button = _build_buttons[id]
 		if data:
 			btn2.disabled = money < float(data.cost) or match_over or paused
-	# Upgrade button text only when the upgrades tab is visible.
+	# Research button text only when the research tab is visible.
 	if _bottom_tab == "upgrades":
 		_refresh_upgrade_buttons()
+	if _bottom_tab == "items":
+		_refresh_item_buttons()
 
 
 func _mouse_over_ui() -> bool:
@@ -2269,6 +2769,16 @@ func _refresh_building_info() -> void:
 			stats_text += "\nNext: HP %d  DEF %d  ATK %d\nSupply from keep %d (+%d)" % [
 				next.max_hp, next.defence, next.attack, next_cap, gain,
 			]
+		var train_bits: PackedStringArray = PackedStringArray()
+		for job in _train_queues.get(0, []):
+			var uid := str(job.get("unit_id"))
+			var st_u := UnitRoster.load_stats(uid)
+			var nm := st_u.display_name if st_u else uid
+			train_bits.append("%s (%.0fs)" % [nm, ceilf(float(job.get("time_left", 0.0)))])
+		if train_bits.is_empty():
+			stats_text += "\nTraining: —"
+		else:
+			stats_text += "\nTraining: " + " | ".join(train_bits)
 		can_up = player_base.can_upgrade()
 		cost = player_base.next_upgrade_cost()
 		upgrading = player_base.upgrading
@@ -2812,6 +3322,73 @@ func _to_menu() -> void:
 
 func _run_sim() -> void:
 	await get_tree().create_timer(0.5).timeout
+	var timing_fails: PackedStringArray = PackedStringArray()
+
+	# --- Timing / research self-tests ---
+	# 1) Locked unit cannot be bought (stone_golem starts locked).
+	spend_team_gold(1, -5000.0)
+	if can_buy_unit(1, "stone_golem"):
+		timing_fails.append("locked_stone_golem_buyable")
+	else:
+		print("SELFTEST ok: AI cannot buy locked stone_golem")
+
+	# 2) Research deducts gold and completes only after time.
+	var r0 := _research_for(0)
+	var before_gold := team_gold(0)
+	spend_team_gold(0, -500.0)
+	before_gold = team_gold(0)
+	var unlock_id := "feathered_shaman"
+	if not _start_unlock_research(0, unlock_id):
+		timing_fails.append("research_start_failed")
+	else:
+		var after_start := team_gold(0)
+		var cost := MatchResearch.unlock_cost(unlock_id)
+		if after_start > before_gold - float(cost) + 0.5:
+			timing_fails.append("research_did_not_deduct_gold")
+		if r0.is_unlocked(unlock_id):
+			timing_fails.append("research_instant_unlock")
+		# Tick less than full unlock time — still locked.
+		var need := MatchResearch.unlock_time(unlock_id)
+		_tick_research(need * 0.4)
+		if r0.is_unlocked(unlock_id):
+			timing_fails.append("research_unlocked_too_early")
+		_tick_research(need + 1.0)
+		if not r0.is_unlocked(unlock_id):
+			timing_fails.append("research_did_not_complete")
+		else:
+			print("SELFTEST ok: research deducts gold and completes after time (cost=%d t=%.1f)" % [cost, need])
+
+	# 3) Constructing mine gives no income until operational.
+	var mine_data := BuildingCatalog.by_id("gold_mine")
+	var mine_income_before := _mine_income(0)
+	if mine_data:
+		spend_team_gold(0, -400.0)
+		var mpos := _ai_build_site(0, mine_data)
+		if mpos == Vector2.INF:
+			# Fallback near keep mid-lane.
+			mpos = Vector2(balance.player_base_x + 120.0, balance.field_mid_y())
+			if map:
+				mpos = map.nearest_walkable_world(mpos)
+		if _place_building(mine_data, 0, mpos):
+			_income_cache.clear()
+			var while_building := _mine_income(0)
+			if while_building > mine_income_before + 0.01:
+				timing_fails.append("mine_income_while_constructing")
+			else:
+				print("SELFTEST ok: mine income 0 while constructing (%.2f)" % while_building)
+			# Finish construction for later sim use (fast-forward build timer).
+			for n in get_tree().get_nodes_in_group("battle_buildings"):
+				if n is BattleBuilding:
+					var b: BattleBuilding = n
+					if b.team == 0 and b.data and b.data.kind == BuildingData.Kind.MINE and b.constructing:
+						b.build_time_left = 0.01
+						b._process(0.05)
+		else:
+			timing_fails.append("mine_place_failed")
+
+	if not timing_fails.is_empty():
+		print("SELFTEST FAIL: %s" % ", ".join(timing_fails))
+
 	# Confirm each lane paths base-to-base on the longer map
 	var path_ok := 0
 	if map:
@@ -2825,35 +3402,44 @@ func _run_sim() -> void:
 					span += path[j - 1].distance_to(path[j])
 			if path.size() >= 8 and span > balance.lane_width * 0.55:
 				path_ok += 1
-	var spawned := 0
+
+	# Unlock loadout units so the rest of the sim can still exercise combat.
 	for unit_id in _loadout:
-		spend_team_gold(0, -200.0)
-		_try_deploy(unit_id)
-		spawned += 1
-		await get_tree().create_timer(0.1).timeout
+		_research_for(0).unlocked[unit_id] = true
+	_research_for(1).unlocked["goblin_wolf_rider"] = true
+	_research_for(1).unlocked["feathered_shaman"] = true
+	_research_for(1).unlocked["bow_archer"] = true
+
+	var spawned := 0
+	for unit_id2 in _loadout:
+		spend_team_gold(0, -400.0)
+		if try_buy_unit(0, unit_id2, [], -1):
+			spawned += 1
+		# Finish training immediately for sim pacing.
+		for job in _train_queues.get(0, []):
+			job["time_left"] = 0.0
+		_tick_train_queues(0.05)
+		await get_tree().create_timer(0.05).timeout
 	# Place a tower and mine near base, then upgrade
 	var tower := BuildingCatalog.by_id("arrow_tower")
-	var mine := BuildingCatalog.by_id("gold_mine")
 	var wall := BuildingCatalog.by_id("wall")
 	if tower:
 		spend_team_gold(0, -400.0)
 		_place_building(tower, 0, Vector2(balance.player_base_x + 150.0, balance.lane_y(1)))
-	if mine:
-		spend_team_gold(0, -400.0)
-		_place_building(mine, 0, Vector2(balance.player_base_x + 150.0, balance.lane_y(0)))
 	if wall:
 		spend_team_gold(0, -200.0)
 		_place_building(wall, 0, Vector2(balance.player_base_x + 220.0, balance.lane_y(1)))
 	spend_team_gold(0, -800.0)
-	# Buy a couple unit upgrades so the system is exercised
-	if _loadout.size() > 0:
-		_buy_unit_upgrade(0, str(_loadout[0]), UnitUpgradeTable.TRACK_HP, false)
-		_buy_unit_upgrade(0, str(_loadout[0]), UnitUpgradeTable.TRACK_ATTACK, false)
+	# Queue a couple unit upgrade researches (wolf already unlocked).
+	_buy_unit_upgrade(0, "goblin_wolf_rider", UnitUpgradeTable.TRACK_HP, false)
+	_buy_unit_upgrade(0, "goblin_wolf_rider", UnitUpgradeTable.TRACK_ATTACK, false)
+	# Complete research jobs for sim.
+	_tick_research(60.0)
 	for n in get_tree().get_nodes_in_group("battle_player_buildings"):
 		if n is BattleBuilding and (n as BattleBuilding).can_upgrade():
-			var b: BattleBuilding = n
-			var c := b.next_upgrade_cost()
-			if money >= float(c) and b.start_upgrade():
+			var b2: BattleBuilding = n
+			var c := b2.next_upgrade_cost()
+			if money >= float(c) and b2.start_upgrade():
 				money -= float(c)
 	if player_base and player_base.can_upgrade():
 		var bc := player_base.next_upgrade_cost()
@@ -2869,9 +3455,13 @@ func _run_sim() -> void:
 		enemy_money = 280.0
 	for _i in 5:
 		ai_try_spawn(1, 1.0)
+		for job2 in _train_queues.get(1, []):
+			job2["time_left"] = 0.0
+		_tick_train_queues(0.05)
 		await get_tree().create_timer(0.08).timeout
 	ai_try_build(1, "gold_mine")
 	ai_try_structure_upgrade(1)
+	ai_try_research(1)
 	ai_try_unit_upgrade(1)
 	ai_try_item_upgrade(1)
 
@@ -2908,11 +3498,13 @@ func _run_sim() -> void:
 	for n2 in get_tree().get_nodes_in_group("battle_buildings"):
 		if n2 is BattleBuilding:
 			max_lv = maxi(max_lv, (n2 as BattleBuilding).level)
-	var report := "battle_sim ok rts+map spawned=%d players=%d enemies=%d money=%d e_gold=%d captures=%d buildings=%d max_bld_lv=%d base_lv=%d path_ok=%d/%d world=%dx%d time=%.1f combat=%s\n" % [
+	var timing_ok := timing_fails.is_empty()
+	var report := "battle_sim ok rts+map spawned=%d players=%d enemies=%d money=%d e_gold=%d captures=%d buildings=%d max_bld_lv=%d base_lv=%d path_ok=%d/%d world=%dx%d time=%.1f combat=%s timing=%s\n" % [
 		spawned, _count_team(0), _count_team(1), int(money), int(enemy_money), owned, bcount, max_lv,
 		player_base.level if player_base else 1, path_ok, balance.lane_count,
 		int(balance.lane_width), int(balance.field_bottom - balance.field_top), match_time,
-		"ok" if combat_ok else "FAIL"
+		"ok" if combat_ok else "FAIL",
+		"ok" if timing_ok else ("FAIL:" + ",".join(timing_fails))
 	]
 	var f := FileAccess.open("res://artifacts/battle_sim.txt", FileAccess.WRITE)
 	if f:
@@ -2920,7 +3512,9 @@ func _run_sim() -> void:
 		f.close()
 	print(report)
 	var exit_code := 0
-	if path_ok != balance.lane_count:
+	if not timing_ok:
+		exit_code = 12
+	elif path_ok != balance.lane_count:
 		exit_code = 2
 	elif not combat_ok:
 		exit_code = 11

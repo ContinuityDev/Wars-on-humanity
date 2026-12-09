@@ -140,7 +140,7 @@ text = "Buildings"
 custom_minimum_size = Vector2(100, 26)
 layout_mode = 2
 toggle_mode = true
-text = "Upgrades"
+text = "Research"
 
 [node name="ItemsTab" type="Button" parent="UI/BottomPanel/VBox/Tabs"]
 custom_minimum_size = Vector2(90, 26)
