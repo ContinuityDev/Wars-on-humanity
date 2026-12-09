@@ -2345,31 +2345,51 @@ func _place_building(data: BuildingData, team: int, world_pos: Vector2) -> bool:
 func _try_place_near(data: BuildingData, team: int, world_pos: Vector2) -> bool:
 	## Snap to walkable and spiral-search a valid site so clicks near the keep plaza succeed.
 	var seeds: Array[Vector2] = [world_pos]
+	var base_pos := Vector2(balance.player_base_x if team == 0 else balance.enemy_base_x, balance.field_mid_y())
+	if team < team_bases.size() and team_bases[team] and is_instance_valid(team_bases[team]):
+		base_pos = (team_bases[team] as BattleBase).global_position
+	var outward := Vector2.RIGHT if team == 0 else Vector2.LEFT
 	if map:
 		seeds.append(map.nearest_walkable_world(world_pos))
-		var base_pos := Vector2(balance.player_base_x if team == 0 else balance.enemy_base_x, balance.field_mid_y())
-		if team < team_bases.size() and team_bases[team] and is_instance_valid(team_bases[team]):
-			base_pos = (team_bases[team] as BattleBase).global_position
 		var toward := (world_pos - base_pos)
 		if toward.length() < 8.0:
-			toward = Vector2.RIGHT if team == 0 else Vector2.LEFT
+			toward = outward
 		else:
 			toward = toward.normalized()
-		seeds.append(map.nearest_walkable_world(base_pos + toward * 90.0))
-		seeds.append(map.nearest_walkable_world(base_pos + toward * 110.0 + Vector2(0, 36)))
-		seeds.append(map.nearest_walkable_world(base_pos + toward * 110.0 + Vector2(0, -36)))
+		for dist in [72.0, 96.0, 120.0, 148.0]:
+			seeds.append(map.nearest_walkable_world(base_pos + toward * dist))
+			seeds.append(map.nearest_walkable_world(base_pos + toward * dist + Vector2(0, 40)))
+			seeds.append(map.nearest_walkable_world(base_pos + toward * dist + Vector2(0, -40)))
+			seeds.append(map.nearest_walkable_world(base_pos + outward * dist))
 	for seed_pos in seeds:
 		if _place_building(data, team, seed_pos):
 			return true
-		for r in range(24, 96, 24):
-			for ang_i in 8:
-				var ang := float(ang_i) * TAU / 8.0
+		for r in range(20, 120, 20):
+			for ang_i in 12:
+				var ang := float(ang_i) * TAU / 12.0
 				var p := seed_pos + Vector2(cos(ang), sin(ang)) * float(r)
 				if map:
 					p = map.nearest_walkable_world(p)
 				if _place_building(data, team, p):
 					return true
 	return false
+
+
+func _confirm_place_default() -> void:
+	## Enter while placing: drop at the best valid site near own keep.
+	if _place_data == null or match_over or paused:
+		return
+	var data := _place_data
+	var cost := float(data.cost)
+	if team_gold(0) + 0.0001 < cost:
+		return
+	var base_pos := Vector2(balance.player_base_x, balance.field_mid_y())
+	if player_base and is_instance_valid(player_base):
+		base_pos = player_base.global_position
+	var aim := base_pos + Vector2.RIGHT * 110.0
+	if _try_place_near(data, 0, aim):
+		spend_team_gold(0, cost)
+		_cancel_build()
 
 
 func _on_player_base_level(new_level: int) -> void:
@@ -2606,6 +2626,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				_sync_chrome_for_selection()
 				_refresh_hud()
 				get_viewport().set_input_as_handled()
+			KEY_N:
+				## Arm Gold Mine placement (affordability checked in _arm_build).
+				var mine := BuildingCatalog.by_id("gold_mine")
+				if mine:
+					_arm_build(mine)
+				get_viewport().set_input_as_handled()
+			KEY_ENTER, KEY_KP_ENTER:
+				if _place_data != null:
+					_confirm_place_default()
+					get_viewport().set_input_as_handled()
 			KEY_U:
 				_try_upgrade_selected()
 				get_viewport().set_input_as_handled()
