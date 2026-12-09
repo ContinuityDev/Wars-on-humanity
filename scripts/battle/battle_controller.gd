@@ -265,15 +265,20 @@ func _spawn_capture_points() -> void:
 		spots = map.clearing_points()
 	if spots.is_empty():
 		spots = [
-			Vector2(balance.lane_width * 0.22, balance.lane_y(0)),
+			Vector2(balance.lane_width * 0.20, balance.lane_y(0)),
 			Vector2(balance.lane_width * 0.50, balance.lane_y(0)),
 			Vector2(balance.lane_width * 0.78, balance.lane_y(0)),
-			Vector2(balance.lane_width * 0.30, balance.lane_y(1)),
-			Vector2(balance.lane_width * 0.55, balance.lane_y(1)),
-			Vector2(balance.lane_width * 0.80, balance.lane_y(1)),
+			Vector2(balance.lane_width * 0.28, balance.lane_y(1)),
+			Vector2(balance.lane_width * 0.58, balance.lane_y(1)),
+			Vector2(balance.lane_width * 0.82, balance.lane_y(1)),
 			Vector2(balance.lane_width * 0.18, balance.lane_y(2)),
 			Vector2(balance.lane_width * 0.45, balance.lane_y(2)),
-			Vector2(balance.lane_width * 0.70, balance.lane_y(2)),
+			Vector2(balance.lane_width * 0.72, balance.lane_y(2)),
+			Vector2(balance.lane_width * 0.26, balance.lane_y(3)),
+			Vector2(balance.lane_width * 0.55, balance.lane_y(3)),
+			Vector2(balance.lane_width * 0.22, balance.lane_y(4)),
+			Vector2(balance.lane_width * 0.48, balance.lane_y(4)),
+			Vector2(balance.lane_width * 0.75, balance.lane_y(4)),
 		]
 	for i in spots.size():
 		var pos: Vector2 = spots[i]

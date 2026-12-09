@@ -4,13 +4,13 @@ extends Resource
 
 @export_group("Field")
 ## Horizontal world length (base-to-base stretch). Height stays ~3× viewport.
-@export var lane_width: float = 5600.0
-## World height ~3× viewport so the camera scrolls freely up/down.
+@export var lane_width: float = 8400.0
+## World height fits 5 lanes with jungle belts between; camera scrolls freely.
 @export var field_top: float = 0.0
-@export var field_bottom: float = 2160.0
-@export var lane_count: int = 3
+@export var field_bottom: float = 3300.0
+@export var lane_count: int = 5
 @export var player_base_x: float = 140.0
-@export var enemy_base_x: float = 5460.0
+@export var enemy_base_x: float = 8260.0
 @export var base_max_hp: int = 1200
 ## Visual scale for unit actors (~0.21 ≈ 58% of prior 0.36).
 @export var unit_scale: float = 0.21
@@ -23,7 +23,7 @@ extends Resource
 @export var map_seed: int = 42
 @export var formation_spacing: float = 26.0
 ## Multiplier on unit walk speed (longer map needs a slight nudge).
-@export var move_speed_scale: float = 1.22
+@export var move_speed_scale: float = 1.28
 
 @export_group("Economy")
 ## Start broke — slow open, then mines/captures/keep ramp snowball mid/late.
@@ -100,8 +100,8 @@ extends Resource
 @export var range_scale: float = 0.55
 
 @export_group("Camera")
-## Low enough to frame the full 5600×2160 world in a 1280×720 viewport.
-@export var cam_min_zoom: float = 0.22
+## Low enough to frame the full 8400×3300 world in a 1280×720 viewport.
+@export var cam_min_zoom: float = 0.17
 @export var cam_max_zoom: float = 1.35
 @export var cam_edge_scroll_px: float = 28.0
 @export var cam_edge_speed: float = 780.0

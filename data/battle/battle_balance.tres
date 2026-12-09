@@ -4,12 +4,12 @@
 
 [resource]
 script = ExtResource("1")
-lane_width = 5600.0
+lane_width = 8400.0
 field_top = 0.0
-field_bottom = 2160.0
-lane_count = 3
+field_bottom = 3300.0
+lane_count = 5
 player_base_x = 140.0
-enemy_base_x = 5460.0
+enemy_base_x = 8260.0
 base_max_hp = 1200
 unit_scale = 0.21
 unit_spawn_y_jitter = 16.0
@@ -18,7 +18,7 @@ lane_half_cells = 3
 lane_path_radius = 3.2
 map_seed = 42
 formation_spacing = 26.0
-move_speed_scale = 1.22
+move_speed_scale = 1.28
 starting_money = 0
 base_income_per_sec = 2.0
 keep_income_late_per_sec = 7.0
@@ -71,7 +71,7 @@ move_arrive_dist = 8.0
 separation_radius = 18.0
 separation_strength = 64.0
 range_scale = 0.55
-cam_min_zoom = 0.22
+cam_min_zoom = 0.17
 cam_max_zoom = 1.35
 cam_edge_scroll_px = 28.0
 cam_edge_speed = 780.0
