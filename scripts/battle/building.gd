@@ -245,13 +245,17 @@ func _build_visuals() -> void:
 	add_child(_hp_bar)
 
 	_upgrade_bar = ProgressBar.new()
-	_upgrade_bar.size = Vector2(42, 7)
+	_upgrade_bar.size = Vector2(64, 11)
 	_upgrade_bar.show_percentage = false
 	_upgrade_bar.visible = false
+	_upgrade_bar.z_index = 20
 	var ubg := StyleBoxFlat.new()
-	ubg.bg_color = Color(0.08, 0.08, 0.1, 0.95)
+	ubg.bg_color = Color(0.05, 0.05, 0.07, 0.98)
+	ubg.set_corner_radius_all(2)
+	ubg.set_content_margin_all(1)
 	var ufg := StyleBoxFlat.new()
-	ufg.bg_color = Color(1.0, 0.82, 0.2)
+	ufg.bg_color = Color(1.0, 0.88, 0.12)
+	ufg.set_corner_radius_all(2)
 	_upgrade_bar.add_theme_stylebox_override("background", ubg)
 	_upgrade_bar.add_theme_stylebox_override("fill", ufg)
 	add_child(_upgrade_bar)
@@ -277,8 +281,8 @@ func _refresh_sprite() -> void:
 	# HUD bars stay unflipped (not children of the sprite).
 	var top := _sprite.position.y - 8.0
 	_hp_bar.position = Vector2(-17, top)
-	_upgrade_bar.position = Vector2(-21, top - 11.0)
-	_upgrade_bar.size = Vector2(42, 7)
+	_upgrade_bar.position = Vector2(-32, top - 16.0)
+	_upgrade_bar.size = Vector2(64, 11)
 
 
 func _on_hp(current: int, maximum: int) -> void:

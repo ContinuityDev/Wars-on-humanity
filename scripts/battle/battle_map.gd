@@ -15,6 +15,8 @@ var _water: Dictionary = {} ## decorative blocked water cells
 var _crossings: Array[Vector2] = []
 var _clearings: Array[Vector2] = []
 var _lane_polylines: Array = [] ## Array of PackedVector2Array (world)
+## Walkable cells carved as main lanes (2) vs side connectors (1) for bake tint.
+var _path_weight: Dictionary = {} ## Vector2i -> int
 var _sprite: Sprite2D
 var _rng := RandomNumberGenerator.new()
 var _seed: int = 42
@@ -38,6 +40,7 @@ func setup(p_balance: BattleBalance, p_ffa: bool = false) -> void:
 	_crossings.clear()
 	_clearings.clear()
 	_lane_polylines.clear()
+	_path_weight.clear()
 	base_positions.clear()
 	_path_cache.clear()
 	_spatial.cell_size = maxf(48.0, cell_size * 2.5)
@@ -209,13 +212,13 @@ func _generate_ffa_map() -> void:
 			var mid_dir := (center - (a + b) * 0.5).normalized()
 			poly[j] = poly[j] + mid_dir * bow * 0.35
 		_lane_polylines.append(poly)
-		_carve_polyline(poly, balance.lane_path_radius * 0.95, true)
+		_carve_polyline(poly, balance.lane_path_radius * 0.95, true, 2)
 		_crossings.append((a + b) * 0.5)
 
 	for base_pos in base_positions:
 		var spoke := _make_connector(base_pos, center)
 		_lane_polylines.append(spoke)
-		_carve_polyline(spoke, balance.lane_path_radius * 0.85, true)
+		_carve_polyline(spoke, balance.lane_path_radius * 0.85, true, 2)
 
 	# Contested center clearing + mid-edge captures.
 	_carve_disk(world_to_cell(center), 8.0)
@@ -279,17 +282,17 @@ func _generate_organic_map() -> void:
 	for lane_i in n_lanes:
 		var poly := _make_lane_polyline(lane_i, n_lanes)
 		_lane_polylines.append(poly)
-		_carve_polyline(poly, balance.lane_path_radius, true)
+		_carve_polyline(poly, balance.lane_path_radius, true, 2)
 
 	# Side connectors: sparse + narrow so main lanes stay the visual spine.
-	var cross_xs: Array[float] = [0.22, 0.50, 0.78]
+	var cross_xs: Array[float] = [0.28, 0.72]
 	for xi in cross_xs.size():
 		var xt := cross_xs[xi]
 		for lane_i in n_lanes - 1:
 			var a := _sample_poly(_lane_polylines[lane_i], xt)
 			var b := _sample_poly(_lane_polylines[lane_i + 1], xt)
 			var connector := _make_connector(a, b)
-			_carve_polyline(connector, 1.05, false)
+			_carve_polyline(connector, 0.85, false, 1)
 			_crossings.append(cell_to_world_center(world_to_cell((a + b) * 0.5)))
 
 	# Clearings for capture points — ~2–3 per lane across all 5 routes
@@ -328,18 +331,18 @@ func _generate_organic_map() -> void:
 
 func _make_lane_polyline(lane_i: int, n_lanes: int) -> PackedVector2Array:
 	var base_y := balance.lane_y(lane_i)
-	# Milder wobble so the five main lanes stay visually parallel/distinct.
-	var amp := (balance.field_bottom - balance.field_top) * 0.018
+	# Very mild wobble — five parallel highways, not a maze.
+	var amp := (balance.field_bottom - balance.field_top) * 0.010
 	var poly := PackedVector2Array()
 	var steps := maxi(48, int(round(balance.lane_width / 58.0)))
 	for s in steps + 1:
 		var t := float(s) / float(steps)
 		var x := lerpf(40.0, balance.lane_width - 40.0, t)
 		var phase := float(lane_i) * 1.7 + float(_seed) * 0.01
-		var freq := balance.lane_width / 2800.0
-		var wobble := sin(t * TAU * 1.2 * freq + phase) * amp
-		wobble += sin(t * TAU * 2.4 * freq + phase * 1.3) * amp * 0.25
-		wobble += (_hash01(lane_i * 97 + s * 13 + _seed) - 0.5) * amp * 0.3
+		var freq := balance.lane_width / 3200.0
+		var wobble := sin(t * TAU * 1.05 * freq + phase) * amp
+		wobble += sin(t * TAU * 2.1 * freq + phase * 1.3) * amp * 0.18
+		wobble += (_hash01(lane_i * 97 + s * 13 + _seed) - 0.5) * amp * 0.18
 		var y := clampf(base_y + wobble, balance.field_top + 80.0, balance.field_bottom - 80.0)
 		poly.append(Vector2(x, y))
 	return poly
@@ -367,31 +370,32 @@ func _sample_poly(poly: PackedVector2Array, t: float) -> Vector2:
 	return poly[i].lerp(poly[i + 1], f - float(i))
 
 
-func _carve_polyline(poly: PackedVector2Array, base_radius_cells: float, vary: bool) -> void:
+func _carve_polyline(poly: PackedVector2Array, base_radius_cells: float, vary: bool, weight: int = 2) -> void:
 	if poly.is_empty():
 		return
+	var min_r := 2.4 if weight >= 2 else 0.85
 	for i in poly.size():
 		var t := float(i) / float(maxi(1, poly.size() - 1))
 		var r := base_radius_cells
-		if vary:
-			# Widen mid-route, pinch near 0.35/0.7 for chokepoints
+		if vary and weight >= 2:
+			# Mild mid-route widen; keep main lanes thick and parallel.
 			var pinch := 1.0
-			if absf(t - 0.35) < 0.05 or absf(t - 0.68) < 0.05:
-				pinch = 0.55
+			if absf(t - 0.35) < 0.04 or absf(t - 0.68) < 0.04:
+				pinch = 0.82
 			elif absf(t - 0.5) < 0.08:
-				pinch = 1.35
+				pinch = 1.18
 			r = base_radius_cells * pinch
-			r += (_hash01(i * 17 + _seed) - 0.5) * 0.8
-		_carve_disk(world_to_cell(poly[i]), maxf(1.2, r))
+			r += (_hash01(i * 17 + _seed) - 0.5) * 0.35
+		_carve_disk(world_to_cell(poly[i]), maxf(min_r, r), weight)
 		# Also carve between consecutive points so the path is continuous
 		if i > 0:
-			var steps := int(poly[i - 1].distance_to(poly[i]) / (cell_size * 0.6)) + 1
+			var steps := int(poly[i - 1].distance_to(poly[i]) / (cell_size * 0.55)) + 1
 			for s in steps:
 				var p: Vector2 = poly[i - 1].lerp(poly[i], float(s) / float(steps))
-				_carve_disk(world_to_cell(p), maxf(1.2, r * 0.9))
+				_carve_disk(world_to_cell(p), maxf(min_r, r * 0.92), weight)
 
 
-func _carve_disk(center: Vector2i, radius_cells: float) -> void:
+func _carve_disk(center: Vector2i, radius_cells: float, weight: int = 2) -> void:
 	var r := int(ceil(radius_cells))
 	var r2 := radius_cells * radius_cells
 	for dy in range(-r, r + 1):
@@ -403,6 +407,9 @@ func _carve_disk(center: Vector2i, radius_cells: float) -> void:
 				var c := _clamp_cell(center + Vector2i(dx, dy))
 				_blocked.erase(c)
 				_water.erase(c)
+				var prev_w := int(_path_weight.get(c, 0))
+				if weight > prev_w:
+					_path_weight[c] = weight
 
 
 func _place_pond_and_bridge() -> void:
@@ -423,7 +430,7 @@ func _place_pond_and_bridge() -> void:
 					_water[c] = true
 	# Bridge: thin strip through the pond (keep subtler than main lanes)
 	var bridge := _make_connector(a, b)
-	_carve_polyline(bridge, 1.1, false)
+	_carve_polyline(bridge, 0.9, false, 1)
 	for p in bridge:
 		_water.erase(world_to_cell(p))
 
@@ -477,7 +484,13 @@ func _bake_visuals() -> void:
 			if _water.has(c) and not is_walkable(c):
 				col = Color(0.18, 0.34 + n * 0.08, 0.50 + n * 0.08, 1.0)
 			elif is_walkable(c):
-				col = Color(0.48 + n * 0.06, 0.38 + n * 0.04, 0.24, 1.0)
+				var pw := int(_path_weight.get(c, 2))
+				if pw <= 1:
+					# Side connectors: darker / cooler dirt so main lanes dominate.
+					col = Color(0.34 + n * 0.04, 0.30 + n * 0.03, 0.20, 1.0)
+				else:
+					# Main lanes: brighter packed earth.
+					col = Color(0.54 + n * 0.06, 0.42 + n * 0.04, 0.24, 1.0)
 				# Soft edge tint toward grass
 				for d in [Vector2i(0, -1), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(1, 0)]:
 					var nb: Vector2i = c + d

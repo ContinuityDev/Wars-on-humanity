@@ -143,10 +143,12 @@ const MINIMAP_CLOSED_BOTTOM := -12.0
 ## When the bottom panel is closed, dock keep/building info bottom-left.
 const BUILDING_INFO_CLOSED_TOP := -190.0
 const BUILDING_INFO_CLOSED_BOTTOM := -18.0
-## When the bottom panel is open, dock under the top bar so tabs stay free.
-const BUILDING_INFO_TOPDOCK_TOP := 56.0
-const BUILDING_INFO_TOPDOCK_BOTTOM := 268.0
-const BUILDING_INFO_WIDTH := 228.0
+## When the bottom panel is open, dock under the top bar so tabs stay free (1024×576+).
+const BUILDING_INFO_TOPDOCK_TOP := 54.0
+const BUILDING_INFO_TOPDOCK_BOTTOM := 232.0
+const BUILDING_INFO_WIDTH := 220.0
+## Opaque TopBar height — camera tucks world edges under this so no void band shows.
+const CAMERA_HUD_TOP_PX := 52.0
 ## Mouse travel below this stays a click (deselect / pick / order); above becomes drag.
 const CLICK_DRAG_THRESHOLD_PX := 8.0
 const FORMATION_MIN_SPACING_MULT := 0.55
@@ -584,7 +586,7 @@ func _layout_minimap_and_building_info() -> void:
 		if _place_data != null:
 			building_info.visible = false
 		building_info.clip_contents = true
-		building_info.custom_maximum_size = Vector2(BUILDING_INFO_WIDTH, 220.0)
+		building_info.custom_maximum_size = Vector2(BUILDING_INFO_WIDTH, 178.0)
 		building_info.offset_left = 8.0
 		building_info.offset_right = 8.0 + BUILDING_INFO_WIDTH
 		if panel_up:
@@ -714,10 +716,10 @@ func _build_upgrades_bar() -> void:
 	_unlock_buttons.clear()
 
 	var note := Label.new()
-	note.text = "Keep upgrades: select Base (B)\nResearch unlocks units below"
-	note.add_theme_font_size_override("font_size", 10)
-	note.add_theme_color_override("font_color", Color(0.7, 0.76, 0.82))
-	note.custom_minimum_size = Vector2(132, 0)
+	note.text = "Base upgrades: Keep (B)\nUnlock units below"
+	note.add_theme_font_size_override("font_size", 11)
+	note.add_theme_color_override("font_color", Color(0.72, 0.78, 0.84))
+	note.custom_minimum_size = Vector2(148, 0)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	upgrades_row.add_child(note)
@@ -1188,8 +1190,8 @@ func _camera_cover_min_zoom() -> float:
 	var vp := get_viewport().get_visible_rect().size
 	var world_w := maxf(1.0, balance.lane_width)
 	var world_h := maxf(1.0, balance.field_bottom - balance.field_top)
-	# 2% pad avoids float error exposing void past the world edge.
-	return maxf(vp.x / world_w, vp.y / world_h) * 1.02
+	# 5% pad + HUD tuck avoids float error / dark void strip under the TopBar.
+	return maxf(vp.x / world_w, vp.y / world_h) * 1.05
 
 
 func _clamp_camera() -> void:
@@ -1199,6 +1201,8 @@ func _clamp_camera() -> void:
 	if not is_equal_approx(camera.zoom.x, z):
 		camera.zoom = Vector2(z, z)
 	var half := get_viewport().get_visible_rect().size * 0.5 / z
+	# Tuck world edges under the opaque TopBar so the playfield below it is map, not void.
+	var hud_world := CAMERA_HUD_TOP_PX / z
 	# Inclusive world edges — never allow the view past field_top/bottom or 0/width.
 	var min_x := half.x
 	var max_x := balance.lane_width - half.x
@@ -1206,8 +1210,11 @@ func _clamp_camera() -> void:
 		camera.position.x = balance.lane_width * 0.5
 	else:
 		camera.position.x = clampf(camera.position.x, min_x, max_x)
-	var min_y := balance.field_top + half.y
+	var min_y := balance.field_top + half.y - hud_world
 	var max_y := balance.field_bottom - half.y
+	# Keep the raw world edge from leaving a clear-color strip above field_top
+	# in the uncovered HUD gap: allow a small tuck only, never past mid-lock.
+	min_y = maxf(min_y, balance.field_top + half.y - hud_world)
 	if min_y >= max_y:
 		camera.position.y = balance.field_mid_y()
 	else:
@@ -2220,7 +2227,7 @@ func _count_team(team: int) -> int:
 
 
 func _arm_build(data: BuildingData) -> void:
-	if money < float(data.cost):
+	if team_gold(0) + 0.0001 < float(data.cost):
 		return
 	# Clear other-building selection but keep the keep selected for restore after place/cancel.
 	if _selected_building and is_instance_valid(_selected_building):
@@ -2283,6 +2290,8 @@ func _update_ghost() -> void:
 	if _ghost == null or _place_data == null:
 		return
 	var world_pos := _screen_to_world(get_viewport().get_mouse_position())
+	if map:
+		world_pos = map.nearest_walkable_world(world_pos)
 	_ghost.global_position = world_pos
 	var ok := _can_place(_place_data, world_pos, 0)
 	var tint := Color(0.45, 1.0, 0.55, 0.55) if ok else Color(1.0, 0.35, 0.3, 0.55)
@@ -2304,16 +2313,19 @@ func _can_place(data: BuildingData, world_pos: Vector2, team: int) -> bool:
 	var base_pos := Vector2(balance.player_base_x if team == 0 else balance.enemy_base_x, balance.field_mid_y())
 	if team < team_bases.size() and team_bases[team] and is_instance_valid(team_bases[team]):
 		base_pos = (team_bases[team] as BattleBase).global_position
-	if data.place_near_base and world_pos.distance_to(base_pos) <= data.place_radius + 40.0:
+	var place_slack := 56.0
+	if data.place_near_base and world_pos.distance_to(base_pos) <= data.place_radius + place_slack:
 		ok_anchor = true
 	if data.place_near_capture:
 		for cp in _capture_points:
 			if cp is CapturePoint and (cp as CapturePoint).owner_team == team:
-				if world_pos.distance_to((cp as CapturePoint).global_position) <= data.place_radius:
+				if world_pos.distance_to((cp as CapturePoint).global_position) <= data.place_radius + place_slack:
 					ok_anchor = true
 	if not ok_anchor:
 		return false
-	# Not overlapping other buildings
+	# Not overlapping other buildings / keep footprint
+	if world_pos.distance_to(base_pos) < 52.0:
+		return false
 	for n in get_tree().get_nodes_in_group("battle_buildings"):
 		if n is BattleBuilding and not (n as BattleBuilding).is_dead:
 			if (n as BattleBuilding).global_position.distance_to(world_pos) < 40.0:
@@ -2328,6 +2340,36 @@ func _place_building(data: BuildingData, team: int, world_pos: Vector2) -> bool:
 	world.add_child(b)
 	b.setup(data, team, world_pos, map, 1, MatchResearch.build_time(data))
 	return true
+
+
+func _try_place_near(data: BuildingData, team: int, world_pos: Vector2) -> bool:
+	## Snap to walkable and spiral-search a valid site so clicks near the keep plaza succeed.
+	var seeds: Array[Vector2] = [world_pos]
+	if map:
+		seeds.append(map.nearest_walkable_world(world_pos))
+		var base_pos := Vector2(balance.player_base_x if team == 0 else balance.enemy_base_x, balance.field_mid_y())
+		if team < team_bases.size() and team_bases[team] and is_instance_valid(team_bases[team]):
+			base_pos = (team_bases[team] as BattleBase).global_position
+		var toward := (world_pos - base_pos)
+		if toward.length() < 8.0:
+			toward = Vector2.RIGHT if team == 0 else Vector2.LEFT
+		else:
+			toward = toward.normalized()
+		seeds.append(map.nearest_walkable_world(base_pos + toward * 90.0))
+		seeds.append(map.nearest_walkable_world(base_pos + toward * 110.0 + Vector2(0, 36)))
+		seeds.append(map.nearest_walkable_world(base_pos + toward * 110.0 + Vector2(0, -36)))
+	for seed_pos in seeds:
+		if _place_building(data, team, seed_pos):
+			return true
+		for r in range(24, 96, 24):
+			for ang_i in 8:
+				var ang := float(ang_i) * TAU / 8.0
+				var p := seed_pos + Vector2(cos(ang), sin(ang)) * float(r)
+				if map:
+					p = map.nearest_walkable_world(p)
+				if _place_building(data, team, p):
+					return true
+	return false
 
 
 func _on_player_base_level(new_level: int) -> void:
@@ -2644,7 +2686,7 @@ func _on_left_mouse(mb: InputEventMouseButton) -> void:
 			var world := _screen_to_world(mb.position)
 			var pdata := _place_data
 			var cost := float(pdata.cost)
-			if team_gold(0) + 0.0001 >= cost and _place_building(pdata, 0, world):
+			if team_gold(0) + 0.0001 >= cost and _try_place_near(pdata, 0, world):
 				spend_team_gold(0, cost)
 				_cancel_build()
 			get_viewport().set_input_as_handled()
