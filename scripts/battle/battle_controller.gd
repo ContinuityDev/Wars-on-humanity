@@ -2606,8 +2606,10 @@ func _on_left_mouse(mb: InputEventMouseButton) -> void:
 	if mb.pressed:
 		if _place_data:
 			var world := _screen_to_world(mb.position)
-			if _place_building(_place_data, 0, world):
-				money -= float(_place_data.cost)
+			var pdata := _place_data
+			var cost := float(pdata.cost)
+			if team_gold(0) + 0.0001 >= cost and _place_building(pdata, 0, world):
+				spend_team_gold(0, cost)
 				_cancel_build()
 			get_viewport().set_input_as_handled()
 			return
