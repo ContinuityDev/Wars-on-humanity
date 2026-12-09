@@ -267,9 +267,10 @@ Minimap drag — pan camera
 A then click — attack-move (same as ground RMB)
 M then click — pure move
 H — hold
+B — select keep (Units / Research / Buildings / Items)
 U — upgrade selected building / base
-1–8 — deploy
-Click base — Units / Buildings / Upgrades / Items
+1–8 — train (queue at keep; unit must be researched)
+Click base — Units / Buildings / Research / Items
 Click building — upgrade panel
 Esc — deselect / cancel
 WASD / edge — pan

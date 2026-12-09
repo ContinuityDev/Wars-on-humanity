@@ -2521,6 +2521,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			KEY_H:
 				_hold_selected()
+			KEY_B:
+				## Select own keep (opens Units/Research/Buildings panel).
+				_clear_selection()
+				_select_base()
+				_sync_chrome_for_selection()
+				_refresh_hud()
+				get_viewport().set_input_as_handled()
 			KEY_U:
 				_try_upgrade_selected()
 				get_viewport().set_input_as_handled()
