@@ -140,8 +140,9 @@ const MINIMAP_OPEN_TOP := -378.0
 const MINIMAP_OPEN_BOTTOM := -258.0
 const MINIMAP_CLOSED_TOP := -130.0
 const MINIMAP_CLOSED_BOTTOM := -12.0
-const BUILDING_INFO_OPEN_TOP := -430.0
-const BUILDING_INFO_OPEN_BOTTOM := -258.0
+## Sit fully above the open bottom panel (top at -248) with a clear gap.
+const BUILDING_INFO_OPEN_TOP := -520.0
+const BUILDING_INFO_OPEN_BOTTOM := -268.0
 const BUILDING_INFO_CLOSED_TOP := -190.0
 const BUILDING_INFO_CLOSED_BOTTOM := -18.0
 ## Mouse travel below this stays a click (deselect / pick / order); above becomes drag.
@@ -583,6 +584,10 @@ func _layout_minimap_and_building_info() -> void:
 		# Sit above the bottom panel when it's open; near the bottom edge when closed.
 		building_info.offset_top = BUILDING_INFO_OPEN_TOP if panel_up else BUILDING_INFO_CLOSED_TOP
 		building_info.offset_bottom = BUILDING_INFO_OPEN_BOTTOM if panel_up else BUILDING_INFO_CLOSED_BOTTOM
+		building_info.clip_contents = true
+		# Keep a compact left column so Research/Units tabs stay clickable.
+		building_info.offset_left = 8.0
+		building_info.offset_right = 236.0
 
 
 func _toggle_help() -> void:
@@ -699,11 +704,12 @@ func _build_upgrades_bar() -> void:
 	_unlock_buttons.clear()
 
 	var note := Label.new()
-	note.text = "Base upgrades stay on Keep · Research unlocks units"
+	note.text = "Keep upgrades: select Base (B)\nResearch unlocks units below"
 	note.add_theme_font_size_override("font_size", 10)
 	note.add_theme_color_override("font_color", Color(0.7, 0.76, 0.82))
-	note.custom_minimum_size = Vector2(120, 0)
+	note.custom_minimum_size = Vector2(132, 0)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	upgrades_row.add_child(note)
 
 	for unit_id in UnitRoster.ALL_IDS:
@@ -1167,15 +1173,32 @@ func _update_camera(delta: float) -> void:
 	_clamp_camera()
 
 
+func _camera_cover_min_zoom() -> float:
+	## Zoom floor so the world always covers the viewport (no empty bands past edges).
+	var vp := get_viewport().get_visible_rect().size
+	var world_w := maxf(1.0, balance.lane_width)
+	var world_h := maxf(1.0, balance.field_bottom - balance.field_top)
+	return maxf(vp.x / world_w, vp.y / world_h)
+
+
 func _clamp_camera() -> void:
+	var cover := _camera_cover_min_zoom()
+	var z_min := maxf(balance.cam_min_zoom, cover)
+	var z := clampf(camera.zoom.x, z_min, balance.cam_max_zoom)
+	camera.zoom = Vector2(z, z)
 	var half := get_viewport().get_visible_rect().size * 0.5 / camera.zoom
-	# Free 2D pan across the full tall world (with a little margin).
-	camera.position.x = clampf(camera.position.x, half.x - 40.0, balance.lane_width - half.x + 40.0)
-	camera.position.y = clampf(
-		camera.position.y,
-		balance.field_top + half.y - 20.0,
-		balance.field_bottom - half.y + 20.0
-	)
+	var min_x := half.x
+	var max_x := balance.lane_width - half.x
+	if min_x >= max_x:
+		camera.position.x = balance.lane_width * 0.5
+	else:
+		camera.position.x = clampf(camera.position.x, min_x, max_x)
+	var min_y := balance.field_top + half.y
+	var max_y := balance.field_bottom - half.y
+	if min_y >= max_y:
+		camera.position.y = balance.field_mid_y()
+	else:
+		camera.position.y = clampf(camera.position.y, min_y, max_y)
 
 
 func _tick_all_ai(delta: float) -> void:
@@ -2805,11 +2828,19 @@ func _refresh_building_info() -> void:
 				stats_text = "HP %d/%d\nIncome +%.1f/s" % [b.hp, b.max_hp, st2.income_per_sec if st2 else 0.0]
 			_:
 				stats_text = "HP %d/%d" % [b.hp, b.max_hp]
-		can_up = b.can_upgrade()
-		cost = b.next_upgrade_cost()
-		upgrading = b.upgrading
-		prog = b.upgrade_time_total - b.upgrade_time_left
-		prog_max = maxf(0.01, b.upgrade_time_total)
+		if b.constructing:
+			stats_text += "\nBuilding… %.0fs left" % ceilf(b.build_time_left)
+			upgrading = true
+			prog = b.build_time_total - b.build_time_left
+			prog_max = maxf(0.01, b.build_time_total)
+			can_up = false
+			cost = -1
+		else:
+			can_up = b.can_upgrade()
+			cost = b.next_upgrade_cost()
+			upgrading = b.upgrading
+			prog = b.upgrade_time_total - b.upgrade_time_left
+			prog_max = maxf(0.01, b.upgrade_time_total)
 
 	building_info.visible = show
 	if not show:
@@ -3274,7 +3305,8 @@ func _prune_selection() -> void:
 
 
 func _zoom_camera(delta_zoom: float) -> void:
-	var z := clampf(camera.zoom.x + delta_zoom, balance.cam_min_zoom, balance.cam_max_zoom)
+	var z_min := maxf(balance.cam_min_zoom, _camera_cover_min_zoom())
+	var z := clampf(camera.zoom.x + delta_zoom, z_min, balance.cam_max_zoom)
 	camera.zoom = Vector2(z, z)
 	_clamp_camera()
 

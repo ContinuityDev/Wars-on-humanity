@@ -18,8 +18,8 @@ extends Resource
 @export var cell_size: float = 24.0
 ## Half-height of each dirt lane in cells (legacy straight lanes; organic uses path radius).
 @export var lane_half_cells: int = 3
-## Base carve radius (cells) for winding dirt routes.
-@export var lane_path_radius: float = 3.2
+## Base carve radius (cells) for main lane dirt routes (connectors use a smaller radius).
+@export var lane_path_radius: float = 4.2
 @export var map_seed: int = 42
 @export var formation_spacing: float = 26.0
 ## Multiplier on unit walk speed (longer map needs a slight nudge).
@@ -101,7 +101,7 @@ extends Resource
 
 @export_group("Camera")
 ## Low enough to frame the full 8400×3300 world in a 1280×720 viewport.
-@export var cam_min_zoom: float = 0.17
+@export var cam_min_zoom: float = 0.22
 @export var cam_max_zoom: float = 1.35
 @export var cam_edge_scroll_px: float = 28.0
 @export var cam_edge_speed: float = 780.0

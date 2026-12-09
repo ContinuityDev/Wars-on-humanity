@@ -198,12 +198,13 @@ color = Color(0.12, 0.16, 0.12, 0.92)
 
 [node name="BuildingInfo" type="PanelContainer" parent="UI"]
 visible = false
+clip_contents = true
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 12.0
+offset_left = 8.0
 offset_top = -190.0
-offset_right = 260.0
+offset_right = 236.0
 offset_bottom = -18.0
 
 [node name="VBox" type="VBoxContainer" parent="UI/BuildingInfo"]
